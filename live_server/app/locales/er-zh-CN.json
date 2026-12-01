@@ -493,5 +493,7 @@
   "'Last ' + report.days + ' days'": "'近 ' + report.days + ' 天'",
   "'Rooms · last ' + report.days + ' days'": "'场次 · 近 ' + report.days + ' 天'",
   "(point.session_count === 1 ? ' room' : ' rooms')": "' 场'",
-  "(room.active_days === 1 ? ' day' : ' days') + ' · last '": "' 天 · 最近 '"
+  "(room.active_days === 1 ? ' day' : ' days') + ' · last '": "' 天 · 最近 '",
+  "{{ segments|length }} segment(s). Edits save to the database; reload viewers to see changes.": "共 {{ segments|length }} 条字幕。修改会保存到数据库，刷新字幕页后可查看。",
+  "Error:": "错误："
 }

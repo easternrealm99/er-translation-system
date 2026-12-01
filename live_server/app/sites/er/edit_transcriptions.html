@@ -69,7 +69,7 @@
     {% else %}
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <p class="text-xs text-gray-500">
-        {{ segments|length }} segment(s). Edits save to the database; reload viewers to see changes.
+        共 {{ segments|length }} 条字幕。修改会保存到数据库，刷新字幕页后可查看。
       </p>
       <div id="status" class="text-xs min-h-4 text-gray-500"></div>
     </div>
@@ -295,7 +295,7 @@
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          setRowStatus(row, erMessage(data.detail) || ('Error: ' + res.status), true);
+          setRowStatus(row, erMessage(data.detail) || ('错误： ' + res.status), true);
           siblings.forEach(b => { b.disabled = false; });
           return;
         }
@@ -342,7 +342,7 @@
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          setRowStatus(row, erMessage(data.detail) || ('Error: ' + res.status), true);
+          setRowStatus(row, erMessage(data.detail) || ('错误： ' + res.status), true);
           return;
         }
         snapshotOriginals(row);
