@@ -3,3 +3,5 @@
 .codex
 .gstack
 .vscode
+# Generated corresponding-source archive; build from committed files only.
+/live_server/app/static/er/source.zip
