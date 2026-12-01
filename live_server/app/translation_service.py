@@ -4,6 +4,7 @@
 # See LICENSE for details.
 import asyncio
 import json
+import os
 import re
 from functools import lru_cache
 from .config import REALTIME_SETTINGS, SCRIBE_SETTINGS
@@ -45,6 +46,12 @@ _PARTIAL_MIN_WORDS = SCRIBE_SETTINGS["PARTIAL_MIN_WORDS"]
 # wastes calls and is a major source of caption flicker; the LLM tends to
 # rewrite the whole sentence even when only one word was added.
 _MIN_PARTIAL_DELTA_CHARS = SCRIBE_SETTINGS["PARTIAL_MIN_DELTA_CHARS"]
+# Default for sessions that never set the auto-keywords switch. Upstream keeps it
+# on; a deployment may turn it off (config.toml or the environment) when terms
+# are curated by hand. An explicit per-session choice still wins.
+_AUTO_KEYWORDS_DEFAULT = str(
+    REALTIME_SETTINGS.get("AUTO_KEYWORDS_DEFAULT", os.environ.get("AUTO_KEYWORDS_DEFAULT", "true"))
+).strip().lower() not in ("0", "false", "no", "off")
 # Fixed local budget for one caption's cache write, broadcast and publish, so a
 # blackholed Redis cannot park a lane (or shutdown) forever.
 _DELIVERY_TIMEOUT_SECS = 10.0
@@ -250,7 +257,7 @@ async def get_session_auto_keywords(redis_client, session_id) -> bool:
     except Exception as e:
         log_exception(logger, e, "Redis get auto_keywords error")
 
-    enabled = True
+    enabled = _AUTO_KEYWORDS_DEFAULT
     try:
         room = await rooms_collection.find_one({"sid": session_id}, {"auto_keywords": 1})
         if room and isinstance(room.get("auto_keywords"), bool):
