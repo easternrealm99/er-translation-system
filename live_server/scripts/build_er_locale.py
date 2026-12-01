@@ -64,6 +64,7 @@ def main():
             source=source.replace('</head>', '<script src="/static/er/messages.js"></script>\n</head>')
         if str(rel)=='panel.html':
             source=source.replace('/static/js/realtime.js','/static/er/realtime.js')
+            source=source.replace("if (!code) return ''\n    return CJK_SOURCE_LANG", "if (!code) return ''\n    if (/^(zh|zho|cmn)-(?:hans(?:-|$)|(?:cn|sg)$)/i.test(code)) return 'zh-Hans'\n    return CJK_SOURCE_LANG")
         dest=OUT/rel
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_text(source)

@@ -752,6 +752,7 @@
 
   function sourceTextLang(code) {
     if (!code) return ''
+    if (/^(zh|zho|cmn)-(?:hans(?:-|$)|(?:cn|sg)$)/i.test(code)) return 'zh-Hans'
     return CJK_SOURCE_LANG[String(code).split('-')[0].toLowerCase()] || ''
   }
 

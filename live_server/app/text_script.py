@@ -227,13 +227,36 @@ def should_force_traditional(language_code: str | None) -> bool:
     FORCE_OPENCC decides — and to_taiwan_traditional still spares any line that
     turns out to be Japanese.
 
+    Explicit Hans/CN/SG locales opt into Simplified instead.
     It stays on for a code that already transcribes as Traditional (cmn-Hant-TW):
     exempting it would make the output script depend on which Mandarin locale was
     picked, and s2tw still catches the stray Simplified character.
     """
+    if _requests_simplified(language_code):
+        return False
     if language_code and language_code.lower().split("-")[0] in _MANDARIN_SUBTAGS:
         return True
     return not language_code and bool(REALTIME_SETTINGS.get("FORCE_OPENCC", False))
+
+
+def _requests_simplified(language_code: str | None) -> bool:
+    parts = (language_code or "").lower().split("-")
+    if parts[0] not in _MANDARIN_SUBTAGS or "hant" in parts:
+        return False
+    return "hans" in parts or "cn" in parts or "sg" in parts
+
+
+def normalize_source_script(text: str, language_code: str | None) -> str:
+    """Respect an explicit Chinese script in both STT and corrected source text.
+
+    Do not guess the language of kanji-only Japanese: an explicit ja/jpn locale
+    passes through. Kana also protects mixed-language lines, as upstream does.
+    """
+    if _requests_simplified(language_code):
+        return text if not text or _KANA_RE.search(text) else to_simplified(text)
+    if should_force_traditional(language_code):
+        return to_taiwan_traditional(text)
+    return text
 
 
 def _has_simplified_only(text: str) -> bool:

@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from .config import REALTIME_SETTINGS, SCRIBE_SETTINGS
 from .logger_config import setup_logger, log_exception
 from .text_script import (approx_word_count, clean_transcript, dominant_script,
-                          ends_sentence, should_force_traditional, to_taiwan_traditional)
+                          ends_sentence, normalize_source_script, to_taiwan_traditional)
 
 logger = setup_logger(__name__)
 encoding = tiktoken.get_encoding("o200k_base")
@@ -727,11 +727,7 @@ class ScribeSessionManager:
 
     def _build_transcription(self, text: str, partial: bool, end_time: datetime) -> dict:
         if self.seg_start_time is None: return {}
-        if should_force_traditional(self.language_code):
-            # to_taiwan_traditional leaves Japanese alone. That guard matters even when
-            # the operator forced 'zho': kana in the output means this line was not
-            # Chinese, whatever the setting says.
-            text = to_taiwan_traditional(text)
+        text = normalize_source_script(text, self.language_code)
         return {
             "text": text,
             "partial": partial,

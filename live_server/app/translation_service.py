@@ -11,7 +11,7 @@ from .http_client import DURABLE_READ_TIMEOUT
 from .database import rooms_collection, users_collection
 from .logger_config import setup_logger, log_exception
 from .socket_schema import is_finite_number
-from .text_script import approx_word_count, should_force_traditional, to_simplified, to_taiwan_traditional
+from .text_script import approx_word_count, normalize_source_script, to_simplified, to_taiwan_traditional
 from .translators import get_translator
 from .scribe_manager import elevenlabs_language
 
@@ -986,11 +986,10 @@ async def translate_transcription(
         except Exception as e:
             log_exception(logger, e, "Correction error")
 
-    # The correction LLM can reintroduce Simplified characters even when scribe
-    # already handed us Traditional; re-apply the same s2tw gate scribe uses so
-    # the flow (source) panel stays consistent downstream (translate + rerank).
-    if not authoritative_correction and should_force_traditional(scribe_language):
-        result["corrected"] = to_taiwan_traditional(result["corrected"])
+    # The correction model can change scripts; use the same locale as STT.
+    # Authoritative manual edits remain exactly as entered by the operator.
+    if not authoritative_correction:
+        result["corrected"] = normalize_source_script(result["corrected"], scribe_language)
 
     # 2. Parallel translations
     translated = {}
