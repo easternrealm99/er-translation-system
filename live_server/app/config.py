@@ -152,4 +152,9 @@ _delta_chars = SCRIBE_SETTINGS["PARTIAL_MIN_DELTA_CHARS"]
 if isinstance(_delta_chars, bool) or not isinstance(_delta_chars, int) or _delta_chars < 0:
     raise RuntimeError("scribe_settings.PARTIAL_MIN_DELTA_CHARS must be a nonnegative integer")
 
+_auto_codes = SCRIBE_SETTINGS["GEMINI_AUTO_LANGUAGE_CODES"]
+if not isinstance(_auto_codes, list) or any(not isinstance(code, str) or not code.strip() for code in _auto_codes):
+    raise RuntimeError("scribe_settings.GEMINI_AUTO_LANGUAGE_CODES must be a list of nonempty language codes")
+SCRIBE_SETTINGS["GEMINI_AUTO_LANGUAGE_CODES"] = list(dict.fromkeys(code.strip() for code in _auto_codes))
+
 REDIS_URL: str = str(_apply_env("REDIS_URL", _CONFIG.get("redis_url", "redis://redis:6379")))

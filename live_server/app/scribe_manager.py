@@ -1467,7 +1467,10 @@ class GeminiScribeManager(ScribeSessionManager):
 
     async def _handshake(self, ws):
         """Send the setup frame and wait for setupComplete; nothing may be sent before it."""
-        codes = [self.language_code] if self.language_code else []  # empty = auto-detect
+        # Auto mode can prefer the deployment's working languages without locking
+        # a multilingual speaker to one language. Manual selection still wins.
+        codes = ([self.language_code] if self.language_code
+                 else list(SCRIBE_SETTINGS["GEMINI_AUTO_LANGUAGE_CODES"]))
         transcription = {"languageCodes": codes}
         if self.keyterms:
             transcription["customVocabulary"] = self.keyterms
@@ -1478,6 +1481,8 @@ class GeminiScribeManager(ScribeSessionManager):
         }}))
         if self.language_code:
             logger.info(f"Gemini forced language: {self.language_code} for {self.session_id}")
+        elif codes:
+            logger.info("Gemini auto-language hints: %s for %s", codes, self.session_id)
 
         # Setup is answered by exactly one message. Anything other than setupComplete is
         # the reason the session will not work (bad key, unknown model, malformed
