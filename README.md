@@ -27,6 +27,10 @@ cd live_server
 
 ER 部署的临时译文刷新间隔为 0.5 秒，允许 2 字增量触发翻译；上一句定稿尚未完成时，新句预览最多先等 0.5 秒。这些是调度间隔，不是端到端延迟保证。临时字幕与定稿均保留原文校正；更频繁刷新可能增加调用量和预览文字变化。可在 `compose.er.yaml` 中调整 `PARTIAL_INTERVAL_SECS`、`PARTIAL_MIN_DELTA_CHARS`、`PARTIAL_PARK_MAX_SECS`。
 
+## 分段时长
+
+原版一段话最长可持续 25 秒才定稿，观众要等整段说完才看到正式译文。ER 部署在 `compose.er.yaml` 中设 `MAX_SEGMENT_SECS=10`：说满 10 秒后在下一个分句处定稿，没有标点时 15 秒硬切。调得更短出字更快，但每段上下文更少，译文可能更碎。
+
 ## 中文界面维护
 
 `app/sites/er/` 使用底座的模板覆盖机制，原始 `app/templates/` 不变。

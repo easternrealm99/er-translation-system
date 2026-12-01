@@ -12,3 +12,6 @@ services:
       PARTIAL_INTERVAL_SECS: "0.5"
       PARTIAL_MIN_DELTA_CHARS: "2"
       PARTIAL_PARK_MAX_SECS: "0.5"
+      # 一段话说满 10 秒后，在下一个分句处定稿（无标点时 15 秒硬切），
+      # 观众不必等 20 多秒才看到整句译文。原版默认 25 秒。
+      MAX_SEGMENT_SECS: "10"
