@@ -42,3 +42,14 @@ python3 live_server/scripts/build_er_locale.py
 原版说明见 [README.upstream.md](README.upstream.md)，完整许可见 [LICENSE](LICENSE)。
 
 当前录音测试已验证三语通路，但 Gemini 翻译出现 HTTP 429 和空译文，尚未通过现场验收。
+
+## Gemini 限流排查
+
+密钥能完成一次翻译，不代表额度足够支持连续字幕。原文校正、各语言翻译和自动关键词提取都会消耗请求额度，临时字幕也会触发调用。
+在 [AI Studio 速率限制](https://aistudio.google.com/rate-limit) 核查密钥所属项目、当前模型的 RPM、TPM 和 RPD；额度按项目计算，更换同一项目的密钥不会提高限额。
+
+遇到 HTTP 429 时，同一服务进程中相同凭据和模型的请求共享冷却时间。优先遵守 `Retry-After` 或 Google `RetryInfo`；没有提示时依次等待 5、10、20、40、60 秒。临时字幕、关键词和术语查询在冷却期间快速返回；定稿每次模型调用最多累计等待 10 秒，仍受原有队列超时限制。服务恢复后继续处理新字幕，不会自动补齐此前的空译文。
+
+冷却只能减少无效重试，不能提高云端额度或保证字幕完整、及时。日志仅记录限流状态、等待时间及可用的配额字段；兼容接口可能不返回具体限额。多个服务进程或同项目的不同密钥之间暂不共享冷却状态。
+
+离线验证：在 `live_server/` 执行 `uv run python -m unittest tests.test_provider_rate_limit tests.test_translator_responses tests.test_translation_lanes tests.test_er_simplified tests.test_text_script tests.test_translate_transcription`。

@@ -20,6 +20,7 @@ from ..config import load_secret_toml
 from ..http_client import get_async_client, close_async_client, durable_timeout, new_isolated_client
 from ..logger_config import setup_logger, log_exception
 from .base import BaseTranslator
+from .rate_limit import cooldown_for, retry_details
 
 logger = setup_logger(__name__)
 
@@ -65,6 +66,7 @@ _PROVIDER_PARAMS = _CONFIG["providers"]
 async def _post_with_retry(
     url: str, headers: dict, body: dict, max_retries: int, label: str,
     client: httpx.AsyncClient | None = None, timeout: httpx.Timeout | None = None,
+    max_rate_limit_wait: float = 0.0,
 ) -> dict | None:
     """POST JSON with full-jitter exponential backoff on retryable statuses.
 
@@ -78,22 +80,43 @@ async def _post_with_retry(
     """
     if client is None:
         client = get_async_client()
+    cooldown = cooldown_for(url, headers, body)
+    # Partials and optional keyword/lookups fail fast while quota is unavailable.
+    # Commits may spend a bounded total time waiting; outer lane deadlines and
+    # cancellation still apply. This does not create extra HTTP attempts.
+    rate_wait_remaining = max_rate_limit_wait
     for attempt in range(max_retries + 1):
         if attempt:
             # Exponential backoff with full jitter so concurrent callers
             # don't retry in lockstep against a rate-limited provider.
             cap = min(_MAX_RETRY_DELAY, _BASE_RETRY_DELAY * (2 ** (attempt - 1)))
             await asyncio.sleep(random.uniform(0, cap))
+        wait_started = asyncio.get_running_loop().time()
+        if not await cooldown.wait(rate_wait_remaining):
+            return None
+        rate_wait_remaining = max(0.0, rate_wait_remaining - (asyncio.get_running_loop().time() - wait_started))
         try:
             response = await client.post(
                 url, json=body, headers=headers,
                 timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
             )
             if response.status_code == 200:
+                cooldown.success()
                 return response.json()
             if response.status_code not in _RETRYABLE_STATUS_CODES:
                 logger.error("%s got %d: %s", label, response.status_code, response.text)
                 return None
+            if response.status_code == 429:
+                retry_after, quota = retry_details(response)
+                delay = cooldown.defer(retry_after)
+                logger.warning(
+                    "%s got 429; shared cooldown %.3fs; quota=%s",
+                    label, delay, json.dumps(quota, ensure_ascii=True),
+                )
+                # No immediate per-language retries during the same cooldown.
+                if delay > rate_wait_remaining:
+                    return None
+                continue
             logger.warning(
                 "%s attempt %d/%d got %d%s",
                 label, attempt + 1, max_retries + 1, response.status_code,
@@ -198,6 +221,7 @@ class ChatCompletionTranslator(BaseTranslator):
             max_retries,
             f"{type(self).__name__}._chat",
             timeout=timeout,
+            max_rate_limit_wait=10.0 if max_retries == _COMMIT_RETRIES else 0.0,
         )
 
     @staticmethod
