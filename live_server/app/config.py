@@ -136,7 +136,7 @@ for _key in ("RECONNECT_BASE_DELAY_SECS", "RECONNECT_MAX_DELAY_SECS"):
             f"scribe_settings.{_key} must be a finite number greater than zero"
         )
 
-for _key in ("PARTIAL_MIN_WORDS", "MAX_SEGMENT_SECS"):
+for _key in ("PARTIAL_MIN_WORDS", "MAX_SEGMENT_SECS", "PARTIAL_PARK_MAX_SECS"):
     _value = SCRIBE_SETTINGS[_key]
     if (
         isinstance(_value, bool)
@@ -147,5 +147,9 @@ for _key in ("PARTIAL_MIN_WORDS", "MAX_SEGMENT_SECS"):
         raise RuntimeError(
             f"scribe_settings.{_key} must be a finite number of at least zero"
         )
+
+_delta_chars = SCRIBE_SETTINGS["PARTIAL_MIN_DELTA_CHARS"]
+if isinstance(_delta_chars, bool) or not isinstance(_delta_chars, int) or _delta_chars < 0:
+    raise RuntimeError("scribe_settings.PARTIAL_MIN_DELTA_CHARS must be a nonnegative integer")
 
 REDIS_URL: str = str(_apply_env("REDIS_URL", _CONFIG.get("redis_url", "redis://redis:6379")))

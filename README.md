@@ -23,6 +23,10 @@ cd live_server
 “识别引擎”选择 Gemini，“演讲语言”选择中文（中国大陆），翻译语言选择简体中文、日语、英语。
 `source.zip` 是当前部署版本的源码下载，更新代码并提交后应重新生成；它不能加入版本控制。
 
+## 字幕刷新
+
+ER 部署的临时译文刷新间隔为 0.5 秒，允许 2 字增量触发翻译；上一句定稿尚未完成时，新句预览最多先等 0.5 秒。这些是调度间隔，不是端到端延迟保证。临时字幕与定稿均保留原文校正；更频繁刷新可能增加调用量和预览文字变化。可在 `compose.er.yaml` 中调整 `PARTIAL_INTERVAL_SECS`、`PARTIAL_MIN_DELTA_CHARS`、`PARTIAL_PARK_MAX_SECS`。
+
 ## 中文界面维护
 
 `app/sites/er/` 使用底座的模板覆盖机制，原始 `app/templates/` 不变。

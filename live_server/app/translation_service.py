@@ -44,7 +44,7 @@ _PARTIAL_MIN_WORDS = SCRIBE_SETTINGS["PARTIAL_MIN_WORDS"]
 # many chars since the last dispatched partial. Re-translating tiny extensions
 # wastes calls and is a major source of caption flicker; the LLM tends to
 # rewrite the whole sentence even when only one word was added.
-_MIN_PARTIAL_DELTA_CHARS = 4
+_MIN_PARTIAL_DELTA_CHARS = SCRIBE_SETTINGS["PARTIAL_MIN_DELTA_CHARS"]
 # Fixed local budget for one caption's cache write, broadcast and publish, so a
 # blackholed Redis cannot park a lane (or shutdown) forever.
 _DELIVERY_TIMEOUT_SECS = 10.0
@@ -68,7 +68,7 @@ _COMMIT_BACKLOG_WARN = 20
 # from its first park since the last dispatch. Neither a newer partial replacing
 # the parked one nor a commit closing its segment restarts the clock, so a model
 # that stays slower than speech still gets a translated partial out this often.
-_PARTIAL_PARK_MAX_SECS = 3.0
+_PARTIAL_PARK_MAX_SECS = SCRIBE_SETTINGS["PARTIAL_PARK_MAX_SECS"]
 
 
 # Outcomes of TranslationQueueManager.classify(): translate it, broadcast the source
