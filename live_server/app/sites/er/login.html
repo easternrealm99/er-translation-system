@@ -1,0 +1,166 @@
+{#
+  This file is part of g0v/OpenTransLive.
+  Copyright (c) 2025 Sean Gau <rrtw0627@gmail.com>
+  Licensed under the GNU AGPL v3.0
+  See LICENSE for details.
+-#}
+{% extends "base.html" %}
+{% block title %}ER翻译系统 - 登录{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-900 flex items-center justify-center px-4">
+  <div class="w-full max-w-sm">
+    <div class="mb-8 text-center">
+      <h1 class="text-2xl font-bold text-gray-100 tracking-tight">ER翻译系统</h1>
+      <p class="mt-1 text-sm text-gray-500">登录后继续</p>
+    </div>
+
+    <!-- Step 1: Email input -->
+    <div id="step-email" class="auth-card">
+      <label class="text-sm font-semibold text-gray-300" for="email-input">邮箱地址</label>
+      <input id="email-input" type="email" autocomplete="email" placeholder="you@example.com"
+        class="auth-input placeholder-gray-600" />
+      <div id="email-error" class="hidden text-xs text-red-400"></div>
+      <button id="send-otp-btn" class="auth-btn">
+        获取验证码
+      </button>
+    </div>
+
+    <!-- Step 2: OTP input (hidden initially) -->
+    <div id="step-otp" class="auth-card hidden">
+      <div>
+        <p class="text-sm font-semibold text-gray-300">输入六位验证码</p>
+        <p id="otp-hint" class="mt-1 text-xs text-gray-500"></p>
+      </div>
+      <input id="otp-input" type="text" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000"
+        class="auth-input text-2xl font-mono tracking-widest text-center py-3 placeholder-gray-700" />
+      <div id="otp-error" class="hidden text-xs text-red-400"></div>
+      <button id="verify-otp-btn" class="auth-btn">
+        验证并登录
+      </button>
+      <button id="back-btn" class="text-xs text-gray-500 hover:text-gray-300 transition-colors text-center">
+        更换邮箱
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const stepEmail = document.getElementById('step-email')
+  const stepOtp = document.getElementById('step-otp')
+  const emailInput = document.getElementById('email-input')
+  const otpInput = document.getElementById('otp-input')
+  const sendOtpBtn = document.getElementById('send-otp-btn')
+  const verifyOtpBtn = document.getElementById('verify-otp-btn')
+  const backBtn = document.getElementById('back-btn')
+  const emailError = document.getElementById('email-error')
+  const otpError = document.getElementById('otp-error')
+  const otpHint = document.getElementById('otp-hint')
+
+  let currentEmail = ''
+  // Where to land after signing in (e.g. back to a panel); validated server-side.
+  const nextPath = {{ next_path | tojson }}
+
+  function showError(el, msg) {
+    el.textContent = msg
+    el.classList.remove('hidden')
+  }
+
+  function hideError(el) {
+    el.classList.add('hidden')
+    el.textContent = ''
+  }
+
+  sendOtpBtn.addEventListener('click', async () => {
+    hideError(emailError)
+    const email = emailInput.value.trim()
+    if (!email) {
+      showError(emailError, '请输入邮箱地址。')
+      return
+    }
+    sendOtpBtn.disabled = true
+    sendOtpBtn.textContent = '正在发送…'
+    try {
+      const res = await fetch('/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      })
+      if (!res.ok) {
+        const data = await res.json()
+        showError(emailError, erMessage(data.detail) || '验证码发送失败。')
+        return
+      }
+      currentEmail = email
+      otpHint.textContent = `已向 ${email} 发送六位验证码。`
+      stepEmail.classList.add('hidden')
+      stepOtp.classList.remove('hidden')
+      otpInput.focus()
+    } catch (e) {
+      showError(emailError, '网络连接失败，请重试。')
+    } finally {
+      sendOtpBtn.disabled = false
+      sendOtpBtn.textContent = '获取验证码'
+    }
+  })
+
+  function normalizeOtpDigits(value) {
+    // Normalize full-width IME numerals and strip spaces or zero-width characters from pastes.
+    return value.normalize('NFKC').replace(/\D/g, '').slice(0, 6)
+  }
+
+  otpInput.addEventListener('input', () => {
+    const digits = normalizeOtpDigits(otpInput.value)
+    if (digits !== otpInput.value) otpInput.value = digits
+  })
+
+  emailInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) sendOtpBtn.click()
+  })
+
+  verifyOtpBtn.addEventListener('click', async () => {
+    hideError(otpError)
+    const otp = normalizeOtpDigits(otpInput.value)
+    otpInput.value = otp
+    if (!/^\d{6}$/.test(otp)) {
+      showError(otpError, '请输入六位验证码。')
+      return
+    }
+    verifyOtpBtn.disabled = true
+    verifyOtpBtn.textContent = '正在验证…'
+    try {
+      const res = await fetch('/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: currentEmail, otp, next: nextPath })
+      })
+      if (!res.ok) {
+        const data = await res.json()
+        showError(otpError, erMessage(data.detail) || '验证码错误或已过期。')
+        return
+      }
+      const data = await res.json()
+      window.location.href = data.redirect || '/'
+    } catch (e) {
+      showError(otpError, '网络连接失败，请重试。')
+    } finally {
+      verifyOtpBtn.disabled = false
+      verifyOtpBtn.textContent = '验证并登录'
+    }
+  })
+
+  otpInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) verifyOtpBtn.click()
+  })
+
+  backBtn.addEventListener('click', () => {
+    hideError(otpError)
+    otpInput.value = ''
+    stepOtp.classList.add('hidden')
+    stepEmail.classList.remove('hidden')
+    emailInput.focus()
+  })
+</script>
+{% endblock %}

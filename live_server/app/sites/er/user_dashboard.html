@@ -1,0 +1,359 @@
+{#
+  This file is part of g0v/OpenTransLive.
+  Copyright (c) 2025 Sean Gau <rrtw0627@gmail.com>
+  Licensed under the GNU AGPL v3.0
+  See LICENSE for details.
+-#}
+{% extends "base.html" %}
+{% block title %}ER翻译系统 - 我的场次{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-900 text-gray-100 font-sans">
+
+  <!-- Top bar -->
+  <header class="bg-gray-800 border-b border-gray-700 px-6 py-3 flex items-center justify-between">
+    <span class="font-bold text-gray-100 tracking-tight">我的场次</span>
+    <div class="flex items-center gap-4">
+      <span class="text-xs text-gray-500">{{ current_email }}</span>
+      <form method="post" action="/logout" class="inline"><button type="submit" class="nav-link cursor-pointer bg-transparent border-0 p-0 font-inherit">退出登录</button></form>
+    </div>
+  </header>
+
+  {% if not is_realtime_enabled %}
+  <div class="bg-amber-950 border-b border-amber-800 px-6 py-3 text-sm text-amber-300">
+    此账号尚未开通实时转录权限，请联系管理员开通后使用麦克风。
+  </div>
+  {% endif %}
+
+  <main class="container py-8">
+
+    {% include "partials/usage_chart.html" %}
+
+    <!-- API Key & Permissions -->
+    <div class="mb-8 p-6 dark-card">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-md font-semibold text-gray-100">API 密钥与权限</h3>
+      </div>
+
+      <div class="mb-5">
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">你的权限</p>
+        <div class="flex flex-wrap gap-2">
+          {% for perm in permissions %}
+          <span class="perm-badge px-2 py-1 rounded bg-gray-700 text-gray-200 text-[11px] font-medium" data-perm="{{ perm }}">{{ perm }}</span>
+          {% else %}
+          <span class="text-xs text-gray-500">暂无权限</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">API 密钥</p>
+        <p class="text-xs text-gray-500 mb-3">每个账号可生成一个密钥。API 请求使用 <span class="font-mono text-gray-400">Authorization: Bearer &lt;key&gt;</span> ，外部客户端填写 <span class="font-mono text-gray-400">API_KEY</span>。完整密钥仅在生成时显示一次。</p>
+
+        <div id="apikey-status" class="flex items-center gap-3 mb-3">
+          {% if api_key_prefix %}
+          <span class="font-mono text-sm text-gray-300">{{ api_key_prefix }}…</span>
+          <span class="text-xs text-emerald-400">有效</span>
+          {% else %}
+          <span class="text-sm text-gray-500">尚未生成密钥</span>
+          {% endif %}
+        </div>
+
+        <div id="apikey-reveal" class="hidden mb-3 p-3 rounded bg-gray-900 border border-indigo-700">
+          <p class="text-[11px] text-amber-300 mb-2">请立即复制并妥善保存，完整密钥不会再次显示。</p>
+          <div class="flex items-center gap-2">
+            <code id="apikey-plaintext" class="flex-grow font-mono text-xs text-emerald-300 break-all"></code>
+            <button type="button" onclick="copyApiKey()" class="px-2 py-1 rounded text-xs bg-gray-700 hover:bg-gray-600 text-gray-200">复制</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="button" id="apikey-generate" onclick="generateApiKey()"
+            class="px-4 py-1.5 rounded text-xs font-semibold bg-indigo-700 hover:bg-indigo-600 text-indigo-100 transition-colors">
+            {% if api_key_prefix %}重新生成密钥{% else %}生成密钥{% endif %}
+          </button>
+          {% if api_key_prefix %}
+          <button type="button" id="apikey-revoke" onclick="revokeApiKey()"
+            class="px-4 py-1.5 rounded text-xs font-semibold bg-red-900 hover:bg-red-800 text-red-200 transition-colors">
+            撤销
+          </button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <h1 class="text-gray-100 mb-8">场次列表</h1>
+    <div class="mb-8 p-6 dark-card">
+      <h3 class="text-md font-semibold text-gray-100 mb-4">新建场次</h3>
+      <form id="create-form" class="flex flex-col sm:flex-row gap-3">
+        <div class="flex-grow">
+          <input type="text" id="session-id" name="sid"
+            class="w-full px-4 py-2 rounded bg-gray-900 border border-gray-700 text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200 outline-none text-sm"
+            placeholder="场次编号" required pattern="[a-zA-Z0-9_-]{4,64}"
+            title="请输入 4～64 位英文字母、数字、连字符或下划线">
+          <p id="session-id-error" class="mt-1 text-xs text-red-400 hidden"></p>
+        </div>
+        <button type="submit" id="create-submit"
+          class="px-6 py-2 bg-indigo-700 hover:bg-indigo-600 text-indigo-100 font-semibold rounded transition-colors text-sm whitespace-nowrap disabled:cursor-wait disabled:opacity-60">
+          进入场次
+        </button>
+      </form>
+    </div>
+
+    {% if rooms %}
+    <div class="dark-card">
+      {% for room in rooms %}
+      <div class="session-row grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_180px_140px_auto] md:items-center gap-2 md:gap-4 px-4 py-3 border-b border-gray-700 last:border-0">
+        <div class="font-mono text-xs text-gray-200 break-all">
+          {{ room.sid }}
+          {% if room.is_co_owner %}
+          <span class="ml-2 inline-block px-1.5 py-0.5 rounded bg-gray-700 text-gray-300 text-[10px] font-sans uppercase tracking-wider align-middle" title="你是本场次的协作者">协作者</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-gray-500">
+          <span class="md:hidden text-gray-600 uppercase tracking-wider mr-2">创建时间：</span>
+          {% if room.created_at %}
+          {{ room.created_at[:19].replace('T', ' ') }} UTC
+          {% else %}
+          &mdash;
+          {% endif %}
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="md:hidden text-xs text-gray-600 uppercase tracking-wider mr-1">音频：</span>
+          {% set dur = room.audio_duration_secs or 0 %}
+          {% if dur > 0 %}
+          <div class="w-6 bg-gray-700 rounded h-1 flex-shrink-0">
+            <div class="bg-blue-500 h-1 rounded" style="width: {{ room.audio_pct }}%"></div>
+          </div>
+          <span class="text-xs text-gray-400 font-mono">{{ (dur // 60)|int }}:{{ '%02d' % ((dur % 60)|int) }}</span>
+          {% else %}
+          <span class="text-xs text-gray-600">&mdash;</span>
+          {% endif %}
+        </div>
+        <div class="flex items-center justify-start md:justify-end gap-2 flex-wrap mt-1 md:mt-0">
+          <a href="/panel/{{ room.sid }}"
+            class="px-3 py-1 rounded text-xs font-semibold bg-indigo-700 hover:bg-indigo-600 text-indigo-100 transition-colors">
+            控制台
+          </a>
+          <a href="/edit/{{ room.sid }}"
+            class="px-3 py-1 rounded text-xs font-semibold bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">
+            编辑
+          </a>
+          {% if not room.is_co_owner %}
+          <button onclick="deleteSession('{{ room.sid }}', this)"
+            class="px-3 py-1 rounded text-xs font-semibold bg-red-900 hover:bg-red-800 text-red-200 transition-colors">
+            删除
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="dark-card px-6 py-10 text-center text-sm text-gray-500">
+      暂无场次，前往 <a href="/" class="underline hover:text-gray-300">首页</a> 新建场次。
+    </div>
+    {% endif %}
+
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Human-readable labels for permission slugs shown as badges.
+  const PERM_LABELS = {
+    'admin:users': '管理员 · 用户管理',
+    'admin:accounts': '管理员 · 创建账号',
+    'admin:settings': '管理员 · 用户设置',
+    'room:create': '创建场次',
+    'room:manage': '管理场次设置',
+    'audio:push': '发送音频',
+    'subtitle:push': '发送字幕',
+    'room:list': '查看场次列表',
+  }
+  document.querySelectorAll('.perm-badge').forEach(el => {
+    const label = PERM_LABELS[el.dataset.perm]
+    if (label) el.textContent = label
+  })
+
+  async function generateApiKey() {
+    const btn = document.getElementById('apikey-generate')
+    const existing = btn.textContent.trim().startsWith('重新生成')
+    if (existing && !confirm('重新生成 API 密钥？当前密钥将立即失效。')) return
+    btn.disabled = true
+    try {
+      const resp = await fetch('/api/apikey', { method: 'POST' })
+      const data = await resp.json().catch(() => ({}))
+      if (!resp.ok) { alert('失败: ' + (erMessage(data.detail) || resp.statusText)); btn.disabled = false; return }
+      const reveal = document.getElementById('apikey-reveal')
+      document.getElementById('apikey-plaintext').textContent = data.api_key
+      reveal.classList.remove('hidden')
+      document.getElementById('apikey-status').innerHTML =
+        '<span class="font-mono text-sm text-gray-300">' + data.prefix + '…</span>' +
+        '<span class="text-xs text-emerald-400 ml-3">有效</span>'
+      btn.textContent = '重新生成密钥'
+      btn.disabled = false
+    } catch (e) {
+      alert('请求失败： ' + e.message)
+      btn.disabled = false
+    }
+  }
+
+  async function revokeApiKey() {
+    if (!confirm('撤销 API 密钥？使用该密钥的客户端将停止工作。')) return
+    const btn = document.getElementById('apikey-revoke')
+    btn.disabled = true
+    try {
+      const resp = await fetch('/api/apikey', { method: 'DELETE' })
+      if (resp.ok) { location.reload() }
+      else { alert('撤销失败'); btn.disabled = false }
+    } catch (e) { alert('请求失败： ' + e.message); btn.disabled = false }
+  }
+
+  function copyApiKey() {
+    const text = document.getElementById('apikey-plaintext').textContent
+    navigator.clipboard.writeText(text).then(() => {}, () => {})
+  }
+
+  async function deleteSession(sid, btn) {
+    if (!confirm('移除“' + sid + '”场次？移除后其他用户可认领此场次。')) return
+    btn.disabled = true
+    btn.textContent = '正在删除…'
+    try {
+      const resp = await fetch('/api/sessions/' + encodeURIComponent(sid), { method: 'DELETE' })
+      if (resp.ok) {
+        btn.closest('.session-row').remove()
+      } else {
+        const data = await resp.json().catch(() => ({}))
+        alert('删除失败： ' + (erMessage(data.detail) || resp.statusText))
+        btn.disabled = false
+        btn.textContent = '删除'
+      }
+    } catch (e) {
+      alert('请求失败： ' + e.message)
+      btn.disabled = false
+      btn.textContent = '删除'
+    }
+  }
+
+  const sessionIdInput = document.getElementById('session-id')
+  const errorDisplay = document.getElementById('session-id-error')
+
+  const techTerms = [
+    "Abstraction", "Agile", "Algorithm", "Apache", "API", "Argument", "Array", "Artifact",
+    "Asynchronous", "Authentication", "Authorization", "Back-end", "Backlog", "Bash",
+    "Beta", "Binary", "Bitbucket", "Boilerplate", "Boolean", "Branch", "Bug", "Build",
+    "Cache", "Callback", "Class", "CLI", "Client", "Closure", "Cloud", "Codebase",
+    "Commit", "Compiler", "Concurrency", "Conditional", "Container", "Contributor",
+    "CORS", "CRUD", "CSS", "Daemon", "Data-Structure", "Database", "Debugging",
+    "Dependency", "Deployment", "DevOps", "Documentation", "DOM", "DRY", "Endpoint",
+    "Environment", "Exception", "Expression", "Framework", "Front-end", "Function",
+    "Garbage-Collection", "Git", "GitHub", "GitLab", "GPL", "GUI", "Hash", "Headless",
+    "Hook", "HTML", "HTTP", "IDE", "Immutable", "Inheritance", "Instance", "Integration",
+    "Interface", "Iteration", "JSON", "Kernel", "Library", "License", "Linux", "Linting",
+    "Loop", "Maintenance", "Markdown", "Merge-Request", "Middleware", "Minification",
+    "Mock", "Module", "Node", "NPM", "Object", "Open-Source", "Package", "Parameter",
+    "Patch", "Pipeline", "Pointer", "Production", "Pull-Request", "Query", "Readme",
+    "Recursion", "Refactoring", "Regex", "Repository", "REST", "Runtime", "Schema",
+    "Script", "Server", "Source-Code", "Sprint", "SQL", "Stack-Overflow", "Syntax",
+    "Terminal", "Unit-Test", "Variable", "Version-Control", "Virtual-Machine", "Webhooks"
+  ];
+
+  function generateRandomSessionId() {
+    const selected = []
+    for (let i = 0; i < 3; i++) {
+      const randomIndex = Math.floor(Math.random() * techTerms.length)
+      selected.push(techTerms[randomIndex])
+    }
+    return selected.join('-').toLowerCase() + '-' + String(Math.floor(Date.now() / 1000))
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    if (sessionIdInput && !sessionIdInput.value) {
+      sessionIdInput.value = generateRandomSessionId()
+    }
+  })
+
+  function validateSessionId(sid) {
+    if (!errorDisplay || !sessionIdInput) return { valid: true }
+    errorDisplay.textContent = ''
+    errorDisplay.classList.add('hidden')
+    sessionIdInput.classList.remove('border-red-500')
+
+    sid = sid.trim()
+    if (!sid) return { valid: false, error: '请输入场次编号' }
+    if (sid.length < 4) return { valid: false, error: '场次编号至少需要 4 个字符' }
+    if (sid.length > 64) return { valid: false, error: '场次编号不能超过 64 个字符' }
+
+    const validPattern = /^[a-zA-Z0-9_-]+$/
+    if (!validPattern.test(sid)) {
+      return { valid: false, error: '场次编号只能包含英文字母、数字、连字符（-）和下划线（_）' }
+    }
+    return { valid: true }
+  }
+
+  if (sessionIdInput) {
+    sessionIdInput.addEventListener('input', function () {
+      const sid = this.value.trim()
+      if (sid) {
+        const result = validateSessionId(sid)
+        if (!result.valid) {
+          errorDisplay.textContent = result.error
+          errorDisplay.classList.remove('hidden')
+          sessionIdInput.classList.add('border-red-500')
+        } else {
+          errorDisplay.classList.add('hidden')
+          sessionIdInput.classList.remove('border-red-500')
+        }
+      }
+    })
+  }
+
+  function showSessionIdError(message) {
+    errorDisplay.textContent = message
+    errorDisplay.classList.remove('hidden')
+    sessionIdInput.classList.add('border-red-500')
+    sessionIdInput.focus()
+  }
+
+  // Another user's room would open as the audience view, so flag it here instead.
+  // A failed check still navigates: the panel enforces access either way.
+  async function isSessionIdTaken(sid) {
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(sid)}/available`, { credentials: 'same-origin' })
+      if (!response.ok) return false
+      const data = await response.json()
+      return data.available === false
+    } catch {
+      return false
+    }
+  }
+
+  const createForm = document.getElementById('create-form')
+  const createSubmit = document.getElementById('create-submit')
+  if (createForm) {
+    createForm.addEventListener('submit', async function (e) {
+      e.preventDefault()
+      if (createSubmit.disabled) return
+      const sid = sessionIdInput.value.trim()
+      const result = validateSessionId(sid)
+
+      if (!result.valid) {
+        if (errorDisplay && sessionIdInput) showSessionIdError(result.error)
+        return
+      }
+      createSubmit.disabled = true
+      try {
+        if (await isSessionIdTaken(sid)) {
+          showSessionIdError('场次编号已被其他账号使用，请更换。')
+          return
+        }
+      } finally {
+        createSubmit.disabled = false
+      }
+      window.location.href = `/panel/${encodeURIComponent(sid)}`
+    })
+  }
+</script>
+{% endblock %}

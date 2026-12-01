@@ -1,0 +1,10 @@
+# ER翻译系统：与 docker-compose.yml 叠加使用。密钥仍保存在 config.toml。
+services:
+  backend:
+    # opencc 的锁定版本缺少 Linux arm64 wheel；仅后端使用 amd64。
+    platform: linux/amd64
+    environment:
+      SITE_TEMPLATES_DIR: app/sites/er
+      TRANSLATE_LANGUAGES: zh-Hans-CN,ja-JP,en-US
+      SOCKET_CORS_ALLOWED_ORIGINS: http://localhost:5001,http://127.0.0.1:5001
+      SOURCE_CODE_URL: /static/er/source.zip

@@ -1,0 +1,3642 @@
+{#
+  This file is part of g0v/OpenTransLive.
+  Copyright (c) 2025 Sean Gau <rrtw0627@gmail.com>
+  Licensed under the GNU AGPL v3.0
+  See LICENSE for details.
+-#}
+{% extends "base.html" %}
+{% block title %}ER翻译系统 - 控制台{% endblock %}
+{% block head %}
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"
+  integrity="sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+"
+  crossorigin="anonymous"></script>
+{% endblock %}
+
+{% block content %}
+<div id="studio-root" class="flex h-dvh flex-col bg-[#0b1018] font-sans text-[#edf3fa]">
+  <!-- Top Bar -->
+  <header id="studio-header" class="relative z-30 shrink-0 border-b border-[#2a3646] bg-[#111925] shadow-[0_10px_32px_rgba(4,9,16,0.22)]">
+
+    <!-- Login status -->
+    <div class="flex min-h-9 items-center justify-end gap-1.5 border-b border-[#2a3646] px-2.5 max-md:min-h-10">
+      <div class="me-auto inline-flex min-w-0 items-center gap-1.5">
+        <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#326fbd] text-[#dceaff] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]" aria-hidden="true">
+          <iconify-icon icon="ph:waveform" width="16" height="16"></iconify-icon>
+        </span>
+        <span class="text-[0.82rem] font-bold tracking-[-0.015em] max-[420px]:hidden">ER翻译系统</span>
+        <span class="border-l border-[#3b4a5d] pl-2 text-[0.72rem] text-[#8d9aae] max-md:hidden">控制台</span>
+      </div>
+      {% if email %}
+      <span class="max-w-[min(28vw,18rem)] truncate text-xs text-gray-400 max-md:hidden">{{ email }}</span>
+      <a href="/user-dashboard" class="nav-link">我的场次</a>
+      <a href="{{ source_code_url }}" target="_blank" rel="noopener" class="nav-link inline-flex items-center gap-1">
+        <iconify-icon icon="ph:github-logo" width="13" height="13"></iconify-icon><span class="max-[420px]:hidden">原文</span>
+      </a>
+      <form method="post" action="/logout" class="inline"><button type="submit" class="nav-link cursor-pointer bg-transparent border-0 p-0 font-inherit">退出登录</button></form>
+      {% else %}
+      <a href="{{ source_code_url }}" target="_blank" rel="noopener" class="nav-link inline-flex items-center gap-1">
+        <iconify-icon icon="ph:github-logo" width="13" height="13"></iconify-icon><span class="max-[420px]:hidden">原文</span>
+      </a>
+      <a href="/login" class="nav-link">登录</a>
+      {% endif %}
+    </div>
+    <div id="header-toolbar-wrap" class="max-md:absolute max-md:inset-x-0 max-md:top-full max-md:z-50 max-md:grid max-md:grid-rows-[0fr] max-md:transition-[grid-template-rows] max-md:duration-200 max-md:[.header-open_&]:grid-rows-[1fr] max-md:[.header-open_&]:shadow-xl">
+      <div id="header-toolbar" class="flex flex-wrap items-center gap-1.5 border-b border-[#2a3646] bg-[#182230] px-2 py-1.5 md:[&_.toolbar-group]:shrink-0 md:[&_.toolbar-group]:gap-1.5 md:[&_.toolbar-group]:p-0.5 md:[&_.toolbar-label]:pl-1.5 md:[&_.toolbar-label]:text-[0.65rem] max-md:min-h-0 max-md:max-h-[min(68vh,34rem)] max-md:flex-wrap max-md:content-start max-md:overflow-hidden max-md:border-x max-md:border-[#2a3646] max-md:py-0 max-md:transition-[padding] max-md:duration-200 max-md:[.header-open_&]:overflow-y-auto max-md:[.header-open_&]:py-2 max-md:[&_.toolbar-group]:w-full max-md:[&_.toolbar-group]:justify-between">
+        <div class="toolbar-group">
+          <span class="toolbar-label">会话密钥</span>
+          <div class="relative group">
+            <input id="user-secret-key" type="text" value="{{ user_secret_key }}"
+              class="copyable-input w-full max-w-40 bg-gray-800 border-none text-xs text-gray-400 px-3 py-1 rounded focus:ring-1 focus:ring-blue-500 outline-none cursor-pointer readonly font-mono"
+              readonly title="{{ user_secret_key }}">
+            <div class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
+              <iconify-icon icon="ph:copy" class="text-gray-500" width="16" height="16"></iconify-icon>
+            </div>
+          </div>
+        </div>
+        <!-- Mic Toggle Button -->
+        {% if is_realtime_enabled %}
+        <div class="toolbar-group" id="mic-group">
+          <button id="mic-toggle-btn" title="开启或关闭麦克风" class="mic-btn mic-off inline-flex min-h-[30px] select-none items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-[3px] text-[0.6rem] font-bold tracking-[0.08em] outline-none transition-colors active:translate-y-px disabled:cursor-not-allowed" aria-pressed="false">
+            <iconify-icon class="mic-icon-on" icon="ph:microphone" width="20" height="20"></iconify-icon>
+            <iconify-icon class="mic-icon-off" icon="ph:microphone-slash" width="20" height="20"></iconify-icon>
+            <span id="mic-label">麦克风关闭</span>
+          </button>
+          <div id="mic-level-container" class="flex items-center gap-1" style="display:none;">
+            <div class="relative w-24 h-3 bg-gray-700 rounded overflow-hidden">
+              <div id="mic-level-bar" class="absolute left-0 top-0 h-full bg-green-500 rounded transition-none"
+                style="width:0%"></div>
+            </div>
+            <span id="mic-level-db" class="text-xs text-gray-500 w-10 text-right font-mono">--dB</span>
+          </div>
+          <select id="mic-device-selector"
+            class="w-full max-w-48 bg-gray-800 border border-gray-700 text-xs text-gray-300 px-2 py-1 text-sm rounded focus:ring-1 focus:ring-blue-500 outline-none"
+            style="display:none;">
+            <option value="">选择麦克风</option>
+          </select>
+          <button id="tab-toggle-btn" title="共享标签页或系统音频" style="display:none;"
+            class="mic-btn mic-off inline-flex min-h-[30px] select-none items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-[3px] text-[0.6rem] font-bold tracking-[0.08em] outline-none transition-colors active:translate-y-px disabled:cursor-not-allowed"
+            aria-pressed="false">
+            <iconify-icon class="mic-icon-on" icon="ph:screencast" width="18" height="18"></iconify-icon>
+            <iconify-icon class="mic-icon-off" icon="ph:screencast" width="18" height="18"></iconify-icon>
+            <span id="tab-label">标签页音频</span>
+          </button>
+          <div id="tab-level-container" class="flex items-center gap-1" style="display:none;">
+            <div class="relative w-20 h-3 bg-gray-700 rounded overflow-hidden">
+              <div id="tab-level-bar" class="absolute left-0 top-0 h-full bg-green-500 rounded transition-none"
+                style="width:0%"></div>
+            </div>
+            <span id="tab-level-db" class="text-xs text-gray-500 w-10 text-right font-mono">--dB</span>
+          </div>
+        </div>
+        <!-- Transcription engine (only for realtime transcription) -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">识别引擎</span>
+          <select id="stt-provider-select"
+            class="w-full max-w-40 bg-gray-800 border border-gray-700 text-xs text-gray-300 px-2 py-1 rounded focus:ring-1 focus:ring-blue-500 outline-none">
+            <option value="">服务器默认</option>
+            <!-- Engine options are filled by loadSttProvider: only engines with an API key. -->
+          </select>
+        </div>
+        <!-- Detect Language select (only for realtime transcription) -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">演讲语言</span>
+          <select id="scribe-lang-select"
+            class="w-full max-w-48 bg-gray-800 border border-gray-700 text-xs text-gray-300 px-2 py-1 rounded focus:ring-1 focus:ring-blue-500 outline-none">
+            <option value="">自动识别</option>
+          </select>
+        </div>
+        {% endif %}
+
+        <!-- Keywords (opens modal) -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">关键词</span>
+          <button id="kw-dropdown-btn" type="button" class="dropdown-btn min-w-20 max-w-40">
+            <span id="kw-dropdown-label" class="truncate flex-1 text-xs">正在加载…</span>
+            <iconify-icon icon="ph:pencil-simple" width="14" height="14" class="flex-shrink-0"></iconify-icon>
+          </button>
+        </div>
+
+        <!-- Dictionary: glossary + text mapping (opens modal) -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">术语与纠错</span>
+          <button id="td-dropdown-btn" type="button" class="dropdown-btn min-w-20 max-w-40">
+            <span id="td-dropdown-label" class="truncate flex-1 text-xs">正在加载…</span>
+            <iconify-icon icon="ph:pencil-simple" width="14" height="14" class="flex-shrink-0"></iconify-icon>
+          </button>
+        </div>
+
+        <!-- Languages (opens modal) -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">翻译语言</span>
+          <button id="lang-dropdown-btn" type="button" class="dropdown-btn min-w-32 max-w-48">
+            <span id="lang-dropdown-label" class="truncate flex-1 text-xs">正在加载…</span>
+            <iconify-icon icon="ph:pencil-simple" width="14" height="14" class="flex-shrink-0"></iconify-icon>
+          </button>
+        </div>
+        <!-- Ephemeral viewer display control -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">观众</span>
+          <button id="info-btn" type="button"
+            class="panel-add-btn inline-flex min-w-24 items-center justify-center gap-1.5"
+            aria-label="设置观众页链接">
+            <iconify-icon icon="ph:info" width="14" height="14"></iconify-icon>
+            <span>观众页链接</span>
+          </button>
+          <button id="viewer-clear-btn" type="button"
+            class="panel-add-btn inline-flex min-w-28 items-center justify-center gap-1.5 disabled:cursor-wait disabled:opacity-60"
+            title="暂时清空所有已连接观众页的字幕">
+            <iconify-icon icon="ph:eraser" width="14" height="14"></iconify-icon>
+            <span id="viewer-clear-label" aria-live="polite">清空屏幕</span>
+          </button>
+        </div>
+        <!-- Translate Tone -->
+        <div class="toolbar-group">
+          <span class="toolbar-label">翻译风格</span>
+          <select id="tone-select"
+            class="w-full max-w-36 bg-gray-800 border border-gray-700 text-xs text-gray-300 px-2 py-1 rounded focus:ring-1 focus:ring-blue-500 outline-none">
+            <option value="fluent">自然流畅</option>
+            <option value="formal">正式</option>
+            <option value="casual">口语</option>
+            <option value="literal">直译</option>
+            <option value="custom">自定义…</option>
+          </select>
+          <input id="tone-custom-input" type="text" placeholder="例如：学术风格" maxlength="64"
+            class="hidden w-full max-w-36 bg-gray-800 border border-gray-700 text-xs text-gray-300 px-2 py-1 rounded focus:ring-1 focus:ring-blue-500 outline-none font-mono">
+        </div>
+
+        <!-- Co-owners (primary owner only - opens modal) -->
+        {% if is_primary_owner %}
+        <div class="toolbar-group">
+          <span class="toolbar-label">协作者</span>
+          <button id="co-dropdown-btn" type="button" class="dropdown-btn min-w-20 max-w-40">
+            <span id="co-dropdown-label" class="truncate flex-1 text-xs">正在加载…</span>
+            <iconify-icon icon="ph:pencil-simple" width="14" height="14" class="flex-shrink-0"></iconify-icon>
+          </button>
+        </div>
+        {% endif %}
+
+      </div>
+    </div>
+    <div class="md:hidden flex items-stretch">
+      <button id="header-toggle" type="button"
+        class="header-bar flex-1 px-3 py-2 border-b border-gray-700 flex items-center gap-2 text-left"
+        aria-label="展开或收起设置" aria-expanded="false">
+        <span class="text-xs font-semibold text-gray-300">操作设置</span>
+        <iconify-icon id="header-chevron" icon="ph:caret-down" width="16" height="16"
+          class="ml-auto text-gray-500 transition-transform duration-200 [.header-open_&]:rotate-180"></iconify-icon>
+      </button>
+    </div>
+    <div class="flex min-h-7 items-center gap-2.5 bg-[#111925] px-2.5 text-[#c6d1df] max-md:min-h-9">
+      <span class="flex items-center gap-2 text-xs">
+        <span id="status-indicator" class="status-dot-sm bg-gray-400"></span>
+        <span id="status-text">正在连接…</span>
+      </span>
+      <span class="flex items-center gap-1.5 border-l border-[#2a3646] pl-2.5 text-xs text-[#8d9aae]">
+        <span class="max-sm:hidden">设置</span>
+        <span id="settings-status" class="max-w-[min(28vw,16rem)] min-w-12 truncate tabular-nums text-[#bdc9d7] max-sm:max-w-24" role="status" aria-live="polite">已保存</span>
+      </span>
+      <span id="viewer-count-display" class="ms-auto border-l border-[#2a3646] pl-3 text-xs tabular-nums text-[#8d9aae] max-md:pl-2"
+        title="当前连接到本场次的观众人数">观众: --</span>
+      {% if is_realtime_enabled %}
+      <span id="audio-usage-display" class="border-l border-[#2a3646] pl-3 text-xs tabular-nums text-[#8d9aae] max-md:pl-2"
+        title="本场次已发送给识别服务的音频量">音频： --</span>
+      <button id="mic-mobile-btn" title="开启或关闭麦克风" class="mic-btn mic-off my-auto inline-flex min-h-[30px] select-none items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-[3px] text-[0.6rem] font-bold tracking-[0.08em] outline-none transition-colors active:translate-y-px disabled:cursor-not-allowed md:hidden!"
+        aria-pressed="false">
+        <iconify-icon class="mic-icon-on" icon="ph:microphone" width="20" height="20"></iconify-icon>
+        <iconify-icon class="mic-icon-off" icon="ph:microphone-slash" width="20" height="20"></iconify-icon>
+      </button>
+      {% endif %}
+    </div>
+
+  </header>
+
+  <!-- Languages modal -->
+  <div id="lang-dropdown-panel" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="lang-modal-title">
+    <div class="modal-panel flex max-h-[85vh] w-full max-w-[30rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="lang-modal-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">翻译语言</h2>
+        <button type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-modal-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          选择翻译目标语言。列表中没有的语言可输入 BCP-47 代码（例如 <span class="font-mono">ja-JP</span>）添加。
+        </p>
+        <p id="lang-limit-hint" class="hidden rounded-lg border border-[#2a3646] bg-[#111a27] px-3 py-2 text-[11px] leading-snug text-[#aebed2]"
+          role="status" aria-live="polite"></p>
+        <div id="lang-checkbox-list" class="modal-list flex min-h-14 flex-1 basis-auto flex-col gap-1 overflow-y-auto pr-1 [scrollbar-color:#4d5d72_transparent] [scrollbar-width:thin] [&>div]:rounded-lg [&>label]:rounded-lg"></div>
+        <div class="modal-add-row flex shrink-0 gap-1 border-t border-[#2a3646] pt-3">
+          <input id="lang-custom-input" type="text" placeholder="自定义语言代码，例如 ja-JP"
+            class="panel-input font-mono flex-1">
+          <button id="lang-custom-add-btn" type="button" class="panel-add-btn">添加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keywords modal -->
+  <div id="kw-dropdown-panel" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="kw-modal-title">
+    <div class="modal-panel flex max-h-[85vh] w-full max-w-[30rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="kw-modal-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">关键词</h2>
+        <button type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-modal-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          关键词帮助识别人名和专业术语。钉选后不会被自动移除，并在下次识别连接时用于提升识别效果（ElevenLabs v3 最多 100 个、每个 50 字、合计 1000 字；v2 最多 50 个、每个 20 字）。点击 <iconify-icon icon="ph:translate" width="11" height="11" class="align-middle"></iconify-icon>
+          可查询关键词的译名并加入术语表。
+        </p>
+        <label class="flex shrink-0 cursor-pointer select-none items-center gap-2 text-xs font-semibold text-[#d7e1ed]">
+          <input id="kw-auto-checkbox" type="checkbox" role="switch" checked class="size-4 shrink-0 accent-blue-500">
+          自动从转录内容提取关键词（AI）
+        </label>
+        <div id="kw-lookup-status" class="hidden rounded-lg border border-[#34465c] bg-[#111a27] px-3 py-2 text-[11px] leading-snug text-[#aebed2]"
+          role="status" aria-live="polite"></div>
+        <div class="modal-add-row flex shrink-0 gap-1">
+          <input id="kw-custom-input" type="text" placeholder="输入关键词，多个词用逗号分隔" aria-label="添加关键词" class="panel-input font-mono flex-1">
+          <button id="kw-custom-add-btn" type="button" class="panel-add-btn">添加</button>
+        </div>
+        <div id="kw-list" class="modal-list flex min-h-14 flex-1 basis-auto flex-col gap-1 overflow-y-auto pr-1 [scrollbar-color:#4d5d72_transparent] [scrollbar-width:thin] [&>div]:rounded-lg [&>label]:rounded-lg"></div>
+        <details id="kw-generate-details" class="group shrink-0 border-t border-[#2a3646] pt-3" open>
+          <summary class="flex cursor-pointer list-none select-none items-center gap-1.5 text-xs font-semibold text-[#d7e1ed] hover:text-blue-400 [&::-webkit-details-marker]:hidden">
+            <iconify-icon icon="ph:sparkle" width="14" height="14" class="text-blue-400"></iconify-icon>
+            <span>从议程或讲稿提取关键词</span>
+            <iconify-icon icon="ph:caret-down" width="14" height="14" class="ml-auto text-[#8d9aae] transition-transform group-open:rotate-180"></iconify-icon>
+          </summary>
+          <div class="mt-2 flex flex-col gap-2">
+            <textarea id="kw-generate-text" rows="4" maxlength="20000"
+              placeholder="粘贴议程、讲稿、文章或笔记，支持多行文字。"
+              aria-label="从议程或讲稿提取关键词"
+              class="panel-input min-h-24 w-full flex-none resize-y leading-relaxed"></textarea>
+            <div class="flex items-center gap-2">
+              <button id="kw-generate-btn" type="button"
+                class="panel-add-btn inline-flex items-center gap-1.5 disabled:cursor-wait disabled:opacity-60">
+                <iconify-icon id="kw-generate-icon" icon="ph:sparkle" width="14" height="14"></iconify-icon>
+                提取关键词
+              </button>
+              <span id="kw-generate-status" class="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#aebed2]"
+                role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Text mapping modal -->
+  <div id="td-dropdown-panel" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="td-modal-title">
+    <div class="modal-panel flex max-h-[85vh] w-full max-w-[30rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="td-modal-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">术语与纠错</h2>
+        <button type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-modal-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <h3 class="text-xs font-semibold text-gray-200">多语术语表</h3>
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          统一人名与专业术语的译法。每条记录对应一个术语的多语言写法，翻译前应用指定译名。
+        </p>
+        <div id="gl-list" class="modal-list flex min-h-14 flex-1 basis-auto flex-col gap-1 overflow-y-auto pr-1 [scrollbar-color:#4d5d72_transparent] [scrollbar-width:thin] [&>div]:rounded-lg [&>label]:rounded-lg"></div>
+        <div id="gl-add-slot" class="hidden shrink-0"></div>
+        <div class="modal-add-row flex shrink-0 gap-1 border-t border-[#2a3646] pt-3">
+          <input id="gl-file-input" type="file" accept=".json,application/json" class="hidden">
+          <button id="gl-add-btn" type="button" class="panel-add-btn flex-1">添加术语</button>
+          <button id="gl-import-btn" type="button" class="panel-add-btn">导入 JSON</button>
+          <button id="gl-export-btn" type="button" class="panel-add-btn">导出</button>
+          <button id="gl-clear-btn" type="button" class="panel-add-btn">清空全部</button>
+        </div>
+
+        <h3 class="text-xs font-semibold text-gray-200 mt-2">替换</h3>
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          设置固定词句替换。选择 <span class="font-mono">识别原文</span> 可修正识别结果；选择具体语言则修正该语言的译文。
+        </p>
+        <div id="td-list" class="modal-list flex min-h-14 flex-1 basis-auto flex-col gap-1 overflow-y-auto pr-1 [scrollbar-color:#4d5d72_transparent] [scrollbar-width:thin] [&>div]:rounded-lg [&>label]:rounded-lg"></div>
+        <div class="modal-add-row flex shrink-0 gap-1 border-t border-[#2a3646] pt-3 flex-col items-stretch gap-1">
+          <div class="flex gap-1">
+            <input id="td-from-input" type="text" placeholder="错误写法" class="panel-input font-mono flex-1">
+            <input id="td-to-input" type="text" placeholder="正确写法" list="kw-suggestions-datalist" class="panel-input font-mono flex-1">
+          </div>
+          <datalist id="kw-suggestions-datalist"></datalist>
+          <div class="flex gap-1">
+            <select id="td-target-select" class="panel-input flex-1"></select>
+            <button id="td-add-btn" type="button" class="panel-add-btn">添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if is_primary_owner %}
+  <!-- Co-owners modal -->
+  <div id="co-dropdown-panel" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="co-modal-title">
+    <div class="modal-panel flex max-h-[85vh] w-full max-w-[30rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="co-modal-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">协作者</h2>
+        <button type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-modal-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          协作者可进入控制台并调整场次设置；只有创建者可添加或移除协作者。
+        </p>
+        <div id="co-list" class="modal-list flex min-h-14 flex-1 basis-auto flex-col gap-1 overflow-y-auto pr-1 [scrollbar-color:#4d5d72_transparent] [scrollbar-width:thin] [&>div]:rounded-lg [&>label]:rounded-lg"></div>
+        <div class="modal-add-row flex shrink-0 gap-1 border-t border-[#2a3646] pt-3">
+          <input id="co-email-input" type="email" placeholder="co-owner@example.com" class="panel-input flex-1">
+          <button id="co-add-btn" type="button" class="panel-add-btn">添加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Committed sentence editor: source plus every stored translation -->
+  <div id="flow-edit-modal" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="flow-edit-title">
+    <form id="flow-edit-form" class="modal-panel flex max-h-[90vh] w-full max-w-[38rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="flow-edit-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">编辑字幕</h2>
+        <button id="flow-edit-close" type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa] disabled:cursor-wait disabled:opacity-50" aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          “保存”会直接保存手动修改并立即更新观众页，不调用 AI。“全部重译”会按原文重新生成各语言译文。“删除”会移除此句字幕。
+        </p>
+        <label for="flow-edit-text" class="text-xs font-semibold text-[#d7e1ed]">原文</label>
+        <textarea id="flow-edit-text" rows="3" maxlength="5000"
+          class="panel-input w-full flex-none resize-y leading-relaxed disabled:cursor-wait disabled:opacity-60"></textarea>
+        <!-- The raw STT transcript the corrector read; shown only when correction changed it. -->
+        <details id="flow-edit-transcript-wrap" class="hidden text-[11px]">
+          <summary class="cursor-pointer py-0.5">
+            <span class="font-semibold text-[#d7e1ed]">原始识别结果</span>
+            <span class="text-[#7f8ea3]"> · 修正前的语音识别结果</span>
+          </summary>
+          <div class="mt-1 flex items-start gap-2 rounded-md border border-[#2a3646] py-1 pr-1 pl-2.5">
+            <p id="flow-edit-transcript" class="min-w-0 flex-1 py-0.5 leading-relaxed text-[#9eacbf] whitespace-pre-wrap break-words"></p>
+            <button id="flow-edit-use-transcript" type="button" class="shrink-0 rounded px-2 py-1 text-xs font-bold text-gray-300 transition-colors hover:bg-[#273548] hover:text-white disabled:cursor-wait disabled:opacity-50" title="用原始识别结果替换原文，再编辑或重译">使用原始识别结果</button>
+          </div>
+        </details>
+        <div id="flow-edit-active" class="flex flex-col gap-2"></div>
+        <details id="flow-edit-other-wrap" class="hidden">
+          <summary class="cursor-pointer text-xs font-semibold text-[#d7e1ed]">其他语言</summary>
+          <div id="flow-edit-other" class="mt-2 flex flex-col gap-2"></div>
+        </details>
+      </div>
+      <div class="flex shrink-0 flex-col gap-2 border-t border-[#2a3646] px-4 py-3">
+        <div class="flex items-start justify-between gap-3">
+          <div id="flow-edit-status" class="min-h-4 flex-1 text-[11px] leading-snug text-[#aebed2]" role="status" aria-live="polite"></div>
+          <span class="shrink-0 text-[11px] leading-snug text-[#7f8ea3]">原文：回车全部重译 · 译文：回车或 Ctrl+回车保存 · Shift+回车换行</span>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button id="flow-edit-delete" type="button" class="mr-auto inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded border border-red-900 px-2 py-1 text-xs font-bold text-red-300 transition-colors hover:bg-red-950 hover:text-red-100 disabled:cursor-wait disabled:opacity-50">
+            <iconify-icon id="flow-edit-delete-spinner" icon="ph:spinner-gap" width="15" height="15" class="hidden animate-spin"></iconify-icon>
+            <span id="flow-edit-delete-label">删除</span>
+          </button>
+          <button id="flow-edit-cancel" type="button" class="panel-add-btn disabled:cursor-wait disabled:opacity-50">取消</button>
+          <button id="flow-edit-retranslate-all" type="button" class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded border border-gray-600 px-2 py-1 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700 hover:text-white disabled:cursor-wait disabled:opacity-50">
+            <iconify-icon id="flow-edit-retranslate-spinner" icon="ph:spinner-gap" width="15" height="15" class="hidden animate-spin"></iconify-icon>
+            <span id="flow-edit-retranslate-label">全部重译</span>
+          </button>
+          <button id="flow-edit-submit" type="submit" class="panel-add-btn inline-flex min-w-24 items-center justify-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50">
+            <iconify-icon id="flow-edit-spinner" icon="ph:spinner-gap" width="15" height="15" class="hidden animate-spin"></iconify-icon>
+            <span id="flow-edit-submit-label">保存</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+  <!-- Flow (source) replacement rule from the live partial -->
+  <div id="flow-rule-modal" class="modal-overlay hidden fixed flex inset-0 z-[100] items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="flow-rule-title">
+    <form id="flow-rule-form" class="modal-panel flex w-full max-w-[34rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <h2 id="flow-rule-title" class="modal-title m-0 flex-1 text-base font-bold text-[#edf3fa]">添加识别纠错规则</h2>
+        <button type="button" class="modal-close-btn inline-flex size-8 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-flow-rule-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body flex flex-col gap-3 p-4">
+        <p class="text-[11px] leading-snug text-[#9eacbf]">
+          选择下方识别错误的词，输入正确写法。规则对之后的新字幕生效，不会追改已保存或已显示的历史字幕。
+        </p>
+        <label for="flow-rule-snapshot" class="text-xs font-semibold text-[#d7e1ed]">当前识别文字</label>
+        <textarea id="flow-rule-snapshot" rows="4" readonly
+          class="panel-input min-h-20 w-full resize-y leading-relaxed"></textarea>
+        <div class="flex items-center gap-1">
+          <input id="flow-rule-from" type="text" maxlength="200" placeholder="错误写法" aria-label="错误写法" class="panel-input font-mono min-w-0 flex-1">
+          <iconify-icon icon="ph:arrow-right" width="14" height="14" class="shrink-0 text-[#8d9aae]"></iconify-icon>
+          <input id="flow-rule-to" type="text" maxlength="200" placeholder="替换为" aria-label="替换为" list="kw-suggestions-datalist" class="panel-input font-mono min-w-0 flex-1">
+        </div>
+        <div id="flow-rule-hint" class="min-h-4 text-[11px] leading-snug text-[#aebed2]" role="status" aria-live="polite"></div>
+        <div class="flex justify-end gap-2 border-t border-[#2a3646] pt-3">
+          <button type="button" class="panel-add-btn" data-flow-rule-close>取消</button>
+          <button id="flow-rule-submit" type="submit" class="panel-add-btn min-w-24 disabled:cursor-not-allowed disabled:opacity-50">添加规则</button>
+        </div>
+      </div>
+    </form>
+  </div>
+  <!-- Viewer URL parameters modal -->
+  <div id="info-modal" class="modal-overlay hidden fixed inset-0 z-[100] flex items-center justify-center bg-[rgba(3,7,13,0.72)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+    aria-labelledby="info-modal-title">
+    <div class="modal-panel flex max-h-[85vh] w-full max-w-[34rem] flex-col overflow-hidden rounded-xl border border-[#3b4a5d] bg-[#182230] shadow-[0_24px_72px_rgba(3,8,15,0.48)]">
+      <div class="modal-header flex min-h-[52px] shrink-0 items-center gap-2 border-b border-[#2a3646] px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <h2 id="info-modal-title" class="modal-title m-0 text-base font-bold text-[#edf3fa]">设置观众页链接</h2>
+          <p class="mt-0.5 text-[11px] leading-snug text-[#9eacbf]">自定义观众页链接并预览显示效果。</p>
+        </div>
+        <button type="button" class="modal-close-btn inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[#8d9aae] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" data-modal-close aria-label="关闭">
+          <iconify-icon icon="ph:x" width="20" height="20"></iconify-icon>
+        </button>
+      </div>
+      <div class="modal-body min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <code class="viewer-param-code rounded-md px-2 py-0.5 font-mono text-xs">字号</code>
+            <span class="text-xs text-[#9eacbf]">默认：1.25rem</span>
+          </div>
+          <p class="mb-2 text-sm text-[#9eacbf]">设置字幕字号，可使用 CSS 长度；只填数字时按像素计算。</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="1rem">1rem</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="1.25rem" data-default>1.25rem</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="1.5rem">1.5rem</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="2rem">2rem</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="3rem">3rem</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="font-size" data-value="24px">24px</button>
+          </div>
+        </section>
+
+        <div class="border-t border-[#2a3646]"></div>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <code class="viewer-param-code rounded-md px-2 py-0.5 font-mono text-xs">主题</code>
+            <span class="text-xs text-[#9eacbf]">默认：浅色</span>
+          </div>
+          <p class="mb-2 text-sm text-[#9eacbf]">设置观众页配色。</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="viewer-param-btn" data-viewer-param="theme" data-value="light" data-default>浅色</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="theme" data-value="dark">深色</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="theme" data-value="high-contrast">高对比</button>
+          </div>
+        </section>
+
+        <div class="border-t border-[#2a3646]"></div>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <code class="viewer-param-code rounded-md px-2 py-0.5 font-mono text-xs">显示语言</code>
+            <span class="text-xs text-[#9eacbf]">默认：全部语言</span>
+          </div>
+          <p class="mb-2 text-sm text-[#9eacbf]">选择一种目标语言、逗号分隔的多语言列表或全部语言。选项随场次设置更新；省略此参数会显示全部语言，包括之后新增的语言。</p>
+          <div id="viewer-show-options" class="flex flex-wrap gap-1.5">
+            <button type="button" class="viewer-param-btn" data-viewer-param="show" data-value="" data-default>全部</button>
+          </div>
+        </section>
+
+        <div class="border-t border-[#2a3646]"></div>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <code class="viewer-param-code rounded-md px-2 py-0.5 font-mono text-xs">嵌入模式</code>
+            <span class="text-xs text-[#9eacbf]">默认：关闭</span>
+          </div>
+          <p class="mb-2 text-sm text-[#9eacbf]">使用 <span class="font-mono">1</span> 用于 OBS/vMix 纯字幕；使用 <span class="font-mono">演示字幕条</span> 可显示透明背景的单语字幕条及观看二维码。</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="viewer-param-btn" data-viewer-param="embed" data-value="" data-default>关闭</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="embed" data-value="1">1</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="embed" data-value="present">演示字幕条</button>
+          </div>
+        </section>
+
+        <div class="border-t border-[#2a3646]"></div>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <code class="viewer-param-code rounded-md px-2 py-0.5 font-mono text-xs">位置</code>
+            <span class="text-xs text-[#9eacbf]">默认：底部</span>
+          </div>
+          <p class="mb-2 text-sm text-[#9eacbf]">字幕条位置，适用于 <span class="font-mono">embed=present</span>.</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="viewer-param-btn" data-viewer-param="position" data-value="" data-default>底部</button>
+            <button type="button" class="viewer-param-btn" data-viewer-param="position" data-value="top">顶部</button>
+          </div>
+        </section>
+
+        <div class="border-t border-[#2a3646]"></div>
+
+        <section>
+          <div class="mb-1.5 text-xs font-semibold text-[#9eacbf]">观众页链接</div>
+          <div class="flex items-start gap-2">
+            <code id="current-url-display" class="viewer-param-code min-w-0 flex-1 break-all rounded-lg px-2.5 py-2 font-mono text-xs"></code>
+            <button id="copy-url-btn" type="button" class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[#aebed2] transition-colors hover:bg-[#273548] hover:text-[#edf3fa]" title="复制链接" aria-label="复制观众页链接">
+              <iconify-icon icon="ph:copy" width="16" height="16"></iconify-icon>
+            </button>
+          </div>
+          <div id="copy-feedback" class="mt-1 hidden text-right text-xs text-[#9eacbf]" role="status" aria-live="polite">已复制</div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex-1 flex min-h-0">
+    <div id="viewer-wrap" class="relative m-1 min-w-0 flex-1 overflow-hidden rounded-xl border border-[#2a3646] bg-[#101826] shadow-[0_18px_44px_rgba(3,8,15,0.24)] max-md:mx-1.5 max-md:mt-1.5 max-md:mb-0 max-md:rounded-[10px] max-md:pb-10">
+      <iframe id="viewer-frame" src="/rt/{{ sid }}?theme=dark&show=all" class="w-full h-full border-0" allow="autoplay; fullscreen"></iframe>
+    </div>
+    <!-- Flow panel (side column on desktop, bottom drawer on mobile) -->
+    <div id="flow-panel" class="relative mr-1 my-1 flex w-72 shrink-0 flex-col overflow-hidden rounded-xl border border-[#2a3646] bg-[#111925] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:m-0 max-md:grid max-md:max-h-[60vh] max-md:w-auto max-md:grid-rows-[auto_0fr_auto] max-md:rounded-t-[10px] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-4px_12px_rgba(0,0,0,0.4)] max-md:transition-[grid-template-rows] max-md:duration-200 max-md:[&.flow-open]:grid-rows-[auto_1fr_auto]">
+      <button id="flow-toggle" type="button" aria-expanded="false"
+        class="flow-header flex min-h-10 w-full cursor-pointer items-center gap-2 border-b border-[#2a3646] bg-[#182230] px-3 py-1.5 text-left transition-colors hover:bg-[#1d2938] md:cursor-default md:hover:bg-[#182230] max-md:min-h-[42px] max-md:py-2">
+        <span class="text-xs font-semibold text-gray-300">实时转录</span>
+        <span id="flow-count" class="ml-auto text-xs tabular-nums text-[#8d9aae]" role="status" aria-live="polite">0 条字幕</span>
+        <iconify-icon id="flow-chevron" icon="ph:caret-up" width="16" height="16"
+          class="hidden text-gray-500 transition-transform duration-200 max-md:inline-flex max-md:[.flow-open_&]:rotate-180"></iconify-icon>
+      </button>
+      <div id="flow-content" class="flex-1 space-y-1 overflow-y-auto px-3 py-2 text-[0.78rem] leading-[1.55] [overflow-anchor:none] max-md:min-h-0 max-md:overflow-hidden max-md:py-0 max-md:transition-[padding] max-md:duration-200 max-md:[.flow-open_&]:overflow-y-auto max-md:[.flow-open_&]:py-2"></div>
+      <!-- Shown while the operator has scrolled up; the flow stops following until then. -->
+      <button id="flow-jump-latest" type="button" style="display:none" title="跳到最新字幕"
+        class="absolute left-1/2 {% if is_realtime_enabled %}bottom-[3.25rem]{% else %}bottom-1.5{% endif %} inline-flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full bg-[#2f6fd1] px-2 text-[10px] font-bold text-white shadow transition-colors hover:bg-[#3b7de0] max-md:invisible max-md:[.flow-open_&]:visible">
+        <iconify-icon icon="ph:arrow-down" width="10" height="10"></iconify-icon>
+        <span>最新</span>
+      </button>
+      {% if is_realtime_enabled %}
+      <div class="border-t border-[#2a3646] px-2 py-1.5 max-md:hidden max-md:[.flow-open_&]:block">
+        <button id="flow-force-commit" type="button" disabled aria-busy="false"
+          title="开启麦克风后可用"
+          class="panel-add-btn flex w-full items-center justify-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gray-700 disabled:hover:text-gray-300">
+          <iconify-icon id="flow-force-commit-icon" icon="ph:arrow-right" width="12" height="12"></iconify-icon>
+          <iconify-icon id="flow-force-commit-spinner" icon="ph:spinner-gap" width="12" height="12" class="hidden animate-spin"></iconify-icon>
+          <span id="flow-force-commit-label">立即提交当前句</span>
+        </button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  #studio-root :is(button, a, input, select):focus-visible {
+    outline: 2px solid #6d9ee8;
+    outline-offset: 2px;
+  }
+
+  .mic-btn .mic-icon-on,
+  .mic-btn .mic-icon-off {
+    display: none;
+  }
+
+  .mic-btn.mic-on .mic-icon-on,
+  .mic-btn.mic-off .mic-icon-off,
+  .mic-btn.mic-busy .mic-icon-off {
+    display: inline-block;
+  }
+
+  /* OFF state */
+  .mic-off {
+    background: #202b3a;
+    border-color: #3b4a5d;
+    color: #b5c0ce;
+  }
+
+  .mic-off:hover {
+    background: #293749;
+    border-color: #52647a;
+    color: #edf3fa;
+  }
+
+  /* ON / recording state */
+  .mic-on {
+    background: #8b2635;
+    border-color: #e76476;
+    color: #fff0f2;
+    box-shadow: 0 0 0 0 rgba(231, 100, 118, 0.55);
+    animation: mic-pulse 1.6s ease-in-out infinite;
+  }
+
+  .mic-on:hover {
+    background: #991b1b;
+  }
+
+  #mic-level-db.peak-active {
+    animation: peak-hold 3s ease-in forwards;
+  }
+
+  @keyframes peak-hold {
+
+    0%,
+    95% {
+      color: #ef4444;
+    }
+
+    100% {
+      color: inherit;
+    }
+  }
+
+  @keyframes mic-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(231, 100, 118, 0.55);
+    }
+
+    50% {
+      box-shadow: 0 0 0 7px rgba(231, 100, 118, 0);
+    }
+
+    100% {
+      box-shadow: 0 0 0 0 rgba(231, 100, 118, 0);
+    }
+  }
+
+  /* Stopping / busy state */
+  .mic-busy {
+    background: #1f2937;
+    border-color: #4b5563;
+    color: #6b7280;
+    cursor: not-allowed;
+    animation: none;
+  }
+
+  /* Starting: waiting on the browser (Chrome takes seconds to settle the share
+     picker, even on cancel), not refusing input. */
+  .mic-btn.mic-busy.mic-starting {
+    cursor: progress;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #studio-root *,
+    #studio-root *::before,
+    #studio-root *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  .viewer-param-code {
+    background: #111a27;
+    color: #9fc4fa;
+    border: 1px solid #2a3646;
+  }
+
+  .viewer-param-btn {
+    border: 1px solid #3b4a5d;
+    border-radius: 0.375rem;
+    background: #202b3a;
+    color: #bdc9d7;
+    padding: 0.25rem 0.625rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+  }
+
+  .viewer-param-btn:hover {
+    background: #293749;
+    border-color: #52647a;
+    color: #edf3fa;
+  }
+
+  .viewer-param-btn.active-param {
+    background: #17355c;
+    border-color: #568bd2;
+    color: #b9d8ff;
+  }
+
+</style>
+<script>
+  const sid = "{{ sid }}"
+  const sessionId = "{{ sid }}"
+  let user_secret_key = "{{ user_secret_key }}"
+  const isPrimaryOwner = {{ is_primary_owner | tojson }}
+
+  function updateUserSecretKey(secretKey) {
+    if (!secretKey) return
+    user_secret_key = secretKey
+    const input = document.getElementById('user-secret-key')
+    if (input) {
+      input.value = secretKey
+      input.title = secretKey
+    }
+  }
+
+  // ── Mic toggle ───────────────────────────────────────────────────────────
+
+  // True when an IME (Chinese, 日语, 韩语 input) is actively composing.
+  // Enter/Escape that belong to the composition must not submit or close dialogs.
+  function isImeComposing(event) {
+    return !!(event && (event.isComposing || event.keyCode === 229))
+  }
+
+  const CJK_SOURCE_LANG = {
+    zh: 'zh-Hant',
+    zho: 'zh-Hant',
+    cmn: 'zh-Hant',
+    yue: 'zh-Hant-HK',
+    ja: 'ja',
+    jpn: 'ja',
+    ko: 'ko',
+    kor: 'ko',
+  }
+
+  function sourceTextLang(code) {
+    if (!code) return ''
+    return CJK_SOURCE_LANG[String(code).split('-')[0].toLowerCase()] || ''
+  }
+
+  function applySourceTextLang(code) {
+    const lang = sourceTextLang(code)
+    for (const id of ['flow-content', 'flow-edit-text', 'flow-edit-transcript', 'flow-rule-snapshot', 'flow-rule-from', 'flow-rule-to']) {
+      const el = document.getElementById(id)
+      if (!el) continue
+      if (lang) el.setAttribute('lang', lang)
+      else el.removeAttribute('lang')
+    }
+  }
+
+  const micLabel = document.getElementById('mic-label')
+  const micBtn = document.getElementById('mic-toggle-btn')
+  const micMobileBtn = document.getElementById('mic-mobile-btn')
+  const tabLabel = document.getElementById('tab-label')
+  const tabBtn = document.getElementById('tab-toggle-btn')
+  let recording = false
+  let onFlowMicStateChange = function () {}
+
+  function applySourceButtonClasses(btn, labelEl, state, busyLabel, onText, offText, onTitle, offTitle) {
+    if (!btn) return
+    const starting = state === 'busy' && !!busyLabel
+    btn.classList.remove('mic-on', 'mic-off', 'mic-busy')
+    btn.classList.add('mic-' + state)
+    btn.classList.toggle('mic-starting', starting)
+    btn.disabled = (state === 'busy')
+    btn.setAttribute('aria-pressed', state === 'on' ? 'true' : 'false')
+    if (labelEl) {
+      labelEl.textContent = state === 'on' ? onText : state === 'busy' ? (starting ? busyLabel : '正在停止…') : offText
+    }
+    btn.title = state === 'on' ? onTitle : state === 'busy' ? '请稍候…' : offTitle
+  }
+
+  function syncCaptureButtons(busySource, startingLabel) {
+    const micOn = recording && (typeof hasCaptureSource === 'function' ? hasCaptureSource('mic') : true)
+    const tabOn = recording && typeof hasCaptureSource === 'function' && hasCaptureSource('tab')
+    const micState = busySource === 'mic' ? 'busy' : busySource === 'all' ? 'busy' : (micOn ? 'on' : 'off')
+    const tabState = busySource === 'tab' ? 'busy' : busySource === 'all' ? 'busy' : (tabOn ? 'on' : 'off')
+
+    applySourceButtonClasses(micBtn, micLabel, micState, startingLabel, '麦克风开启', '麦克风关闭', '关闭麦克风', '开启麦克风')
+    applySourceButtonClasses(micMobileBtn, null, micState, startingLabel, '麦克风开启', '麦克风关闭', '关闭麦克风', '开启麦克风')
+    applySourceButtonClasses(tabBtn, tabLabel, tabState, startingLabel, '标签页音频开启', '标签页音频', '停止共享标签页音频', '共享标签页或系统音频')
+
+    const overall = recording ? 'on' : (busySource ? 'busy' : 'off')
+    if (typeof onMicStateChange === 'function') onMicStateChange(overall)
+    onFlowMicStateChange(overall)
+  }
+
+  async function toggleCaptureSource(source) {
+    if (micBtn && micBtn.disabled) return
+    if (tabBtn && tabBtn.disabled) return
+    const alreadyOpen = recording && typeof hasCaptureSource === 'function' && hasCaptureSource(source)
+    if (!alreadyOpen) {
+      if (!recording) {
+        return await startRecording(source)
+      }
+      syncCaptureButtons(source, source === 'tab' ? '等待共享…' : '正在启动…')
+      const status = await openCaptureSource(source)
+      syncCaptureButtons(null)
+      if (status === 'no-tab-audio') {
+        showTransientNotice('未共享音频：请选择标签页或屏幕，并勾选“共享音频”（Chrome 或 Edge）', 10000)
+      }
+      return status === 'started'
+    }
+    if (typeof activeCaptureCount === 'function' && activeCaptureCount() <= 1) {
+      await stopRecording()
+      return false
+    }
+    closeCaptureSource(source)
+    syncCaptureButtons(null)
+    return true
+  }
+
+  async function startRecording(source = 'mic') {
+    syncCaptureButtons(source, source === 'tab' ? '等待共享…' : '正在启动…')
+    const started = await startSession(source)
+    if (started !== 'started') {
+      await stopRecording()
+      if (started === 'no-tab-audio') {
+        showTransientNotice('未共享音频：请选择标签页或屏幕，并勾选“共享音频”（Chrome 或 Edge）', 10000)
+      }
+      return false
+    }
+    socket.emit('mic_on', { session_id: sessionId, secret_key: user_secret_key })
+    recording = true
+    syncCaptureButtons(null)
+    return true
+  }
+
+  async function stopRecording() {
+    syncCaptureButtons('all')
+    await stopSession()
+    if (typeof socket !== 'undefined' && socket.connected) {
+      socket.emit('mic_off', { session_id: sessionId })
+    }
+    recording = false
+    syncCaptureButtons(null)
+  }
+
+  // Send heartbeat every 10 seconds to maintain admin lock.
+  // The response also carries audio-usage stats so we avoid a separate poll.
+  //
+  // This is the lock's only lifecycle signal - the panel deliberately does not release
+  // it on unload. beforeunload cannot tell a refresh from a true navigation-away (the
+  // performance navigation entry describes how THIS document was *loaded*, not where it
+  // is going), and the release beacon that tried raced the reload's own GET /panel: when
+  // the GET won, the fresh page had already been rendered with the secret_key the beacon
+  // then nulled, so it came back "Unauthorized - microphone stopped" until a second
+  // refresh minted a new key. Nothing waits on a prompt release - an abandoned lock is
+  // reclaimed by the 30 s timeout on the next /panel load, and /panel hands the live key
+  // to any owner/co-owner that loads it while the lock is still held.
+  let heartbeatInterval = null
+  if (user_secret_key) {
+    heartbeatInterval = setInterval(async function () {
+      try {
+        const res = await fetch(`/heartbeat/${sid}`, {
+          method: 'POST',
+          credentials: 'same-origin'
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (typeof updateViewerCountDisplay === 'function') updateViewerCountDisplay(data.viewer_count)
+          if (typeof updateAudioUsageDisplay === 'function') updateAudioUsageDisplay(data)
+        }
+      } catch (error) {
+        console.error('Heartbeat failed:', error)
+      }
+    }, 10000)
+  }
+
+  // Poll for new server-side keywords every 5 seconds
+  let keywordSyncInterval = setInterval(syncKeywords, 5000)
+
+  // No beforeunload handler: with the release beacon gone it would only clear the
+  // timers above, which the document tear-down does anyway - and registering one costs
+  // bfcache eligibility, so a back-navigation would pay a full panel reload.
+
+  // ── Scribe detect language select ────────────────────────────────────────
+  // The two engines name the same language differently, so the option list follows
+  // whichever one the session is using. Switching engine clears the saved code
+  // server-side, so nothing carries a tag the new engine would reject.
+  // ElevenLabs Scribe v2: ISO 639-1 (2-char) or ISO 639-3 (3-char).
+  const ELEVENLABS_LANGUAGES = [
+    { code: 'zho', label: '普通话' },
+    { code: 'yue', label: '粤语' },
+    { code: 'eng', label: '英语' },
+    { code: 'jpn', label: '日语' },
+    { code: 'kor', label: '韩语' },
+    { code: 'spa', label: '西班牙语' },
+    { code: 'fra', label: '法语' },
+    { code: 'deu', label: '德语' },
+    { code: 'por', label: '葡萄牙语' },
+    { code: 'ara', label: '阿拉伯语' },
+    { code: 'tha', label: '泰语' },
+    { code: 'vie', label: '越南语' },
+    { code: 'ind', label: '印尼语' },
+    { code: 'rus', label: '俄语' },
+    { code: 'ita', label: '意大利语' },
+    { code: 'tur', label: '土耳其语' },
+    { code: 'pol', label: '波兰语' },
+    { code: 'nld', label: '荷兰语' },
+    { code: 'hin', label: '印地语' },
+    { code: 'ben', label: '孟加拉语' },
+    { code: 'ukr', label: '乌克兰语' },
+    { code: 'swe', label: '瑞典语' },
+    { code: 'nor', label: '挪威语' },
+    { code: 'dan', label: '丹麦语' },
+    { code: 'fin', label: '芬兰语' },
+    { code: 'ces', label: '捷克语' },
+    { code: 'ron', label: '罗马尼亚语' },
+    { code: 'msa', label: '马来语' },
+    { code: 'fil', label: '菲律宾语' },
+    { code: 'ell', label: '希腊语' },
+    { code: 'heb', label: '希伯来语' },
+    { code: 'fas', label: '波斯语' },
+    { code: 'tam', label: 'Tamil' },
+    { code: 'tel', label: '泰卢固语' },
+    { code: 'kan', label: '卡纳达语' },
+    { code: 'mal', label: '马拉雅拉姆语' },
+    { code: 'guj', label: '古吉拉特语' },
+    { code: 'mar', label: '马拉地语' },
+    { code: 'urd', label: 'Urdu' },
+    { code: 'srp', label: '塞尔维亚语' },
+    { code: 'hrv', label: '克罗地亚语' },
+    { code: 'bul', label: '保加利亚语' },
+    { code: 'slk', label: '斯洛伐克语' },
+    { code: 'hun', label: '匈牙利语' },
+    { code: 'cat', label: '加泰罗尼亚语' },
+  ]
+
+  // Gemini Live Transcribe: BCP-47 tags, region included. Tamil and Urdu are absent
+  // from Gemini's supported list, so they have no entry here. cmn-Hant-TW is missing
+  // from Google's published table too but the API accepts it, and it is what a
+  // Taiwanese session wants — if it ever starts being rejected, cmn-Hans-CN is the
+  // documented fallback and should_force_traditional covers both.
+  const GEMINI_LANGUAGES = [
+    { code: 'cmn-Hant-TW', label: '普通话（繁体）' },
+    { code: 'cmn-Hans-CN', label: '普通话（简体）' },
+    { code: 'yue-Hant-HK', label: '粤语' },
+    { code: 'en-US', label: '英语（美国）' },
+    { code: 'en-GB', label: '英语（英国）' },
+    { code: 'ja-JP', label: '日语' },
+    { code: 'ko-KR', label: '韩语' },
+    { code: 'es-419', label: '西班牙语（拉丁美洲）' },
+    { code: 'es-US', label: '西班牙语（美国）' },
+    { code: 'fr-FR', label: '法语' },
+    { code: 'de-DE', label: '德语' },
+    { code: 'pt-BR', label: '葡萄牙语（巴西）' },
+    { code: 'pt-PT', label: '葡萄牙语（葡萄牙）' },
+    { code: 'ar-EG', label: '阿拉伯语' },
+    { code: 'th-TH', label: '泰语' },
+    { code: 'vi-VN', label: '越南语' },
+    { code: 'id-ID', label: '印尼语' },
+    { code: 'ru-RU', label: '俄语' },
+    { code: 'it-IT', label: '意大利语' },
+    { code: 'tr-TR', label: '土耳其语' },
+    { code: 'pl-PL', label: '波兰语' },
+    { code: 'nl-NL', label: '荷兰语' },
+    { code: 'hi-IN', label: '印地语' },
+    { code: 'bn-IN', label: '孟加拉语' },
+    { code: 'uk-UA', label: '乌克兰语' },
+    { code: 'sv-SE', label: '瑞典语' },
+    { code: 'nb-NO', label: '挪威语' },
+    { code: 'da-DK', label: '丹麦语' },
+    { code: 'fi-FI', label: '芬兰语' },
+    { code: 'cs-CZ', label: '捷克语' },
+    { code: 'ro-RO', label: '罗马尼亚语' },
+    { code: 'ms-MY', label: '马来语' },
+    { code: 'fil-PH', label: '菲律宾语' },
+    { code: 'el-GR', label: '希腊语' },
+    { code: 'he-IL', label: '希伯来语' },
+    { code: 'fa-IR', label: '波斯语' },
+    { code: 'te-IN', label: '泰卢固语' },
+    { code: 'kn-IN', label: '卡纳达语' },
+    { code: 'ml-IN', label: '马拉雅拉姆语' },
+    { code: 'gu-IN', label: '古吉拉特语' },
+    { code: 'mr-IN', label: '马拉地语' },
+    { code: 'sr-RS', label: '塞尔维亚语' },
+    { code: 'hr-HR', label: '克罗地亚语' },
+    { code: 'bg-BG', label: '保加利亚语' },
+    { code: 'sk-SK', label: '斯洛伐克语' },
+    { code: 'hu-HU', label: '匈牙利语' },
+    { code: 'ca-ES', label: '加泰罗尼亚语' },
+  ]
+
+  const SCRIBE_LANGUAGES = {
+    elevenlabs: ELEVENLABS_LANGUAGES,
+    'elevenlabs-v2': ELEVENLABS_LANGUAGES,
+    gemini: GEMINI_LANGUAGES,
+  }
+
+  // Which engine the 演讲语言 options currently describe. Set by loadSttProvider
+  // before the language value is applied, so the option for a saved code always exists
+  // by the time the select is assigned.
+  let activeSttProvider = ''
+
+  function renderScribeLanguageOptions(provider) {
+    const sel = document.getElementById('scribe-lang-select')
+    if (!sel || provider === activeSttProvider) return
+    activeSttProvider = provider
+    sel.replaceChildren(new Option('自动识别', ''))
+    for (const { code, label } of SCRIBE_LANGUAGES[provider] || []) {
+      sel.appendChild(new Option(label + ' (' + code + ')', code))
+    }
+  }
+
+  const STT_PROVIDER_LABELS = {
+    elevenlabs: 'ElevenLabs Scribe v3',
+    'elevenlabs-v2': 'ElevenLabs Scribe v2',
+    gemini: 'Gemini 语音识别',
+  }
+
+  // Only engines whose API 密钥 the server holds are selectable. A session still set
+  // to an engine without a key shows it as a disabled entry rather than pretending it
+  // uses something else.
+  function renderSttProviderOptions(sel, available, provider) {
+    sel.replaceChildren(new Option('服务器默认', ''))
+    for (const p of available) sel.appendChild(new Option(STT_PROVIDER_LABELS[p] || p, p))
+    if (provider && !available.includes(provider)) {
+      const opt = new Option((STT_PROVIDER_LABELS[provider] || provider) + ' （未配置 API 密钥）', provider)
+      opt.disabled = true
+      sel.appendChild(opt)
+    }
+    sel.value = provider
+  }
+
+  async function loadSttProvider() {
+    try {
+      const res = await fetch(`/api/session/${sid}/stt-provider`, { credentials: 'same-origin' })
+      if (!res.ok) return
+      const data = await res.json()
+      const sel = document.getElementById('stt-provider-select')
+      const provider = data.provider || data.default
+      if (sel) renderSttProviderOptions(sel, data.available || [], provider)
+      renderScribeLanguageOptions(provider)
+    } catch (e) {
+      console.error('失败 to load STT provider:', e)
+    }
+  }
+
+  async function loadScribeLanguage() {
+    try {
+      const res = await fetch(`/api/session/${sid}/scribe-language`, { credentials: 'same-origin' })
+      if (res.ok) {
+        const data = await res.json()
+        const sel = document.getElementById('scribe-lang-select')
+        const lang = data.language || ''
+        if (sel) sel.value = lang
+        applySourceTextLang(lang)
+      }
+    } catch (e) {
+      console.error('失败 to load scribe language:', e)
+    }
+  }
+
+  async function saveSessionField(endpoint, body, statusId) {
+    const statusEl = document.getElementById(statusId)
+    if (statusEl) statusEl.textContent = '正在保存'
+    try {
+      const res = await fetch(`/api/session/${sid}/${endpoint}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      if (!statusEl) return
+      // Surface the endpoint's own message (size caps etc.) when it sends one.
+      const err = res.ok ? null : await res.json().catch(() => ({}))
+      statusEl.textContent = res.ok ? '已保存' : (erMessage(err.detail) || '出错')
+    } catch (e) {
+      if (statusEl) statusEl.textContent = '出错'
+      console.error(`失败 to save ${endpoint}:`, e)
+    }
+  }
+
+  function saveScribeLanguage(language) {
+    return saveSessionField('scribe-language', { language }, 'settings-status')
+  }
+
+  // Always paired: the engine decides which 演讲语言 options exist, so the language
+  // has to be re-applied after the options are rebuilt.
+  function loadEngineAndLanguage() {
+    return loadSttProvider().then(loadScribeLanguage)
+  }
+
+  async function saveSttProvider(provider) {
+    await saveSessionField('stt-provider', { provider }, 'settings-status')
+    // The server drops the forced detect language on an engine change, so re-read both
+    // rather than leaving the select showing a code the new engine never had.
+    await loadEngineAndLanguage()
+  }
+
+  function saveTranslateTone(tone) {
+    return saveSessionField('translate-tone', { tone }, 'settings-status')
+  }
+
+  const PRESET_TONES = ['formal', 'fluent', 'casual', 'literal']
+
+  async function loadTranslateTone() {
+    try {
+      const res = await fetch(`/api/session/${sid}/translate-tone`, { credentials: 'same-origin' })
+      if (res.ok) {
+        const data = await res.json()
+        const tone = data.tone || 'fluent'
+        const sel = document.getElementById('tone-select')
+        const customInput = document.getElementById('tone-custom-input')
+        if (!sel) return
+        if (PRESET_TONES.includes(tone)) {
+          sel.value = tone
+          customInput.classList.add('hidden')
+        } else {
+          sel.value = 'custom'
+          customInput.value = tone
+          customInput.classList.remove('hidden')
+        }
+      }
+    } catch (e) {
+      console.error('失败 to load translate tone:', e)
+    }
+  }
+
+  // ── 语言 multi-select dropdown ───────────────────────────────────────
+  const PRESET_LANGUAGES = [
+    { code: 'en-US', label: '英语（美国）' },
+    { code: 'zh-Hant-TW', label: '中文（繁体）' },
+    { code: 'zh-Hans-CN', label: '中文（简体）' },
+    { code: 'ja-JP', label: '日语' },
+    { code: 'ko-KR', label: '韩语' },
+    { code: 'pt-BR', label: '葡萄牙语（巴西）' },
+    { code: 'es-ES', label: '西班牙语' },
+    { code: 'fr-FR', label: '法语' },
+    { code: 'de-DE', label: '德语' },
+    { code: 'ar-SA', label: '阿拉伯语' },
+    { code: 'th-TH', label: '泰语' },
+    { code: 'vi-VN', label: '越南语' },
+    { code: 'id-ID', label: '印尼语' },
+  ]
+
+  let selectedLanguages = []
+  // Owner's per-session language cap set by an admin (0 = unlimited). The
+  // server enforces it too; the panel mirrors it so the user sees why a box
+  // is greyed out instead of a failed save.
+  let maxLanguages = 0
+
+  function atLanguageLimit() {
+    return maxLanguages > 0 && selectedLanguages.length >= maxLanguages
+  }
+
+  function updateDropdownLabel() {
+    const label = document.getElementById('lang-dropdown-label')
+    label.textContent = selectedLanguages.length ? selectedLanguages.map(c => langLabel(c)).join('、') : '无'
+    const btn = document.getElementById('lang-dropdown-btn')
+    btn.title = maxLanguages ? `已选 ${selectedLanguages.length}/${maxLanguages} 种语言（管理员设定上限）` : ''
+  }
+
+  function renderLanguageLimitHint() {
+    const hint = document.getElementById('lang-limit-hint')
+    const addInput = document.getElementById('lang-custom-input')
+    const addBtn = document.getElementById('lang-custom-add-btn')
+    const full = atLanguageLimit()
+    hint.classList.toggle('hidden', !maxLanguages)
+    hint.classList.toggle('text-amber-300', full)
+    hint.classList.toggle('text-[#aebed2]', !full)
+    hint.textContent = maxLanguages
+      ? `此账号每场最多可翻译 ${maxLanguages} 种语言 ` +
+        `（已选 ${selectedLanguages.length}/${maxLanguages}）。` +
+        (full ? ' 取消一项后可选择其他语言。' : '')
+      : ''
+    addInput.disabled = full
+    addBtn.disabled = full
+    addInput.placeholder = full ? '已达到语言数上限' : '自定义语言代码，例如 ja-JP'
+  }
+
+  function renderCheckboxList() {
+    const list = document.getElementById('lang-checkbox-list')
+    // Collect all codes: presets + any selected custom ones not in presets
+    const presetCodes = PRESET_LANGUAGES.map(l => l.code)
+    const customCodes = selectedLanguages.filter(c => !presetCodes.includes(c))
+    const allEntries = [
+      ...PRESET_LANGUAGES,
+      ...customCodes.map(c => ({ code: c, label: c }))
+    ]
+
+    list.innerHTML = ''
+    allEntries.forEach(({ code, label }) => {
+      const checked = selectedLanguages.includes(code)
+      const row = document.createElement('label')
+      row.className = 'flex items-center gap-2 px-2 py-1 rounded select-none text-sm text-gray-300'
+      row.innerHTML = `
+        <input type="checkbox" value="${code}" ${checked ? 'checked' : ''}
+          class="accent-blue-500 w-4 h-4 flex-shrink-0">
+        <span class="truncate"><span class="font-mono text-xs text-gray-400">${code}</span> <span class="text-gray-400">${label !== code ? '- ' + label : ''}</span></span>
+      `
+      row.querySelector('input').addEventListener('change', function () {
+        if (this.checked) {
+          if (atLanguageLimit()) {
+            this.checked = false
+            return
+          }
+          if (!selectedLanguages.includes(code)) selectedLanguages.push(code)
+        } else {
+          selectedLanguages = selectedLanguages.filter(c => c !== code)
+        }
+        updateDropdownLabel()
+        applyLanguageLimit()
+        onLanguagesChanged()
+        debouncedSaveLanguages()
+      })
+      list.appendChild(row)
+    })
+    applyLanguageLimit()
+  }
+
+  // Grey out unchecked rows once the limit is reached; updated in place so
+  // toggling a box doesn't rebuild the list (and reset its scroll).
+  function applyLanguageLimit() {
+    const full = atLanguageLimit()
+    const title = full ? `已达到 ${maxLanguages} 种语言的上限` : ''
+    document.querySelectorAll('#lang-checkbox-list label').forEach(row => {
+      const input = row.querySelector('input')
+      const locked = full && !input.checked
+      input.disabled = locked
+      row.title = locked ? title : ''
+      row.classList.toggle('cursor-not-allowed', locked)
+      row.classList.toggle('opacity-50', locked)
+      row.classList.toggle('cursor-pointer', !locked)
+      row.classList.toggle('hover:bg-gray-700', !locked)
+    })
+    renderLanguageLimitHint()
+  }
+
+  function renderLanguages() {
+    updateDropdownLabel()
+    renderCheckboxList()
+    onLanguagesChanged()
+  }
+
+  async function fetchLanguages() {
+    const res = await fetch(`/api/session/${sid}/languages`, { credentials: 'same-origin' })
+    if (!res.ok) return null
+    const data = await res.json()
+    maxLanguages = data.max_languages || 0
+    return data
+  }
+
+  async function loadLanguages() {
+    try {
+      const data = await fetchLanguages()
+      if (data) {
+        selectedLanguages = data.languages
+        renderLanguages()
+      }
+    } catch (e) {
+      console.error('失败 to load languages:', e)
+    }
+  }
+
+  // An admin changed the owner's limit. Unlike a regular languages sync this
+  // must land even while the modal is open or an edit is pending: the server
+  // already serves the capped list, so a stale panel would only produce
+  // rejected saves. A pending local edit is capped the same way the server
+  // caps the stored list (first N kept) rather than discarded.
+  async function loadLanguageLimit() {
+    try {
+      const data = await fetchLanguages()
+      if (!data) return
+      if (langSaveInFlight || langSaveTimer) {
+        if (maxLanguages && selectedLanguages.length > maxLanguages) {
+          selectedLanguages = selectedLanguages.slice(0, maxLanguages)
+        }
+      } else {
+        selectedLanguages = data.languages
+      }
+      renderLanguages()
+    } catch (e) {
+      console.error('失败 to load language limit:', e)
+    }
+  }
+
+  // Auto-save pattern: debounce collapses rapid toggles into one POST; the
+  // in-flight + dirty-flag pair guarantees the final client state lands on
+  // the server in order, even if a save outlasts the debounce window.
+  const SAVE_DEBOUNCE_MS = 1000
+  let langSaveTimer = null
+  let langSaveInFlight = false
+  let langSaveDirty = false
+
+  function debouncedSaveLanguages() {
+    document.getElementById('settings-status').textContent = '正在保存…'
+    clearTimeout(langSaveTimer)
+    langSaveTimer = setTimeout(saveLanguages, SAVE_DEBOUNCE_MS)
+  }
+
+  async function saveLanguages() {
+    // Clear the debounce handle so SETTINGS_KINDS sees no pending edit once
+    // this save settles (it is also called directly, bypassing the timer).
+    clearTimeout(langSaveTimer)
+    langSaveTimer = null
+    if (langSaveInFlight) {
+      langSaveDirty = true
+      return
+    }
+    const statusEl = document.getElementById('settings-status')
+    langSaveInFlight = true
+    langSaveDirty = false
+    statusEl.textContent = '正在保存'
+    const snapshot = selectedLanguages.slice()
+    try {
+      const res = await fetch(`/api/session/${sid}/languages`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ languages: snapshot })
+      })
+      if (res.ok) {
+        statusEl.textContent = '已保存'
+      } else {
+        const err = await res.json().catch(() => ({}))
+        statusEl.textContent = erMessage(err.detail) || '出错'
+        // Rejected (e.g. over the account's language limit after an admin
+        // lowered it): re-read the server's list and limit so the panel
+        // doesn't keep showing a selection that was never saved — unless the
+        // user edited again meanwhile; that newer save will go out instead.
+        if (res.status === 400 && !langSaveTimer && !langSaveDirty) await loadLanguages()
+      }
+    } catch (e) {
+      statusEl.textContent = '出错'
+      console.error('失败 to save languages:', e)
+    } finally {
+      langSaveInFlight = false
+      if (langSaveDirty) saveLanguages()
+    }
+  }
+
+  // ── 关键词 panel ────────────────────────────────────────────────────────
+  let currentKeywords = []
+  let lockedKeywords = new Set()  // keywords that survive auto-rerank/removal
+  let keywordScores = {}          // server rerank counters; always follows the server
+  let keywordSavePending = false  // true while debouncing or saving; blocks sync
+  let keywordSaveTimer = null     // debounce timer for saveKeywords
+  let keywordSeeds = new Set()    // added from reference text, not yet saved; server seeds their score
+  let kwDetailsInitialized = false
+  let keywordGenerating = false
+
+  function updateKeywordLabel() {
+    const label = document.getElementById('kw-dropdown-label')
+    const total = currentKeywords.length
+    const locked = lockedKeywords.size
+    if (!total) {
+      label.textContent = '无'
+    } else if (locked) {
+      label.textContent = `${total} 个关键词（已钉选 ${locked} 个）`
+    } else {
+      label.textContent = `${total} 个关键词`
+    }
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  }
+
+  function renderKeywordDatalist(sorted) {
+    const datalist = document.getElementById('kw-suggestions-datalist')
+    if (!datalist) return
+    datalist.replaceChildren(...sorted.map(kw => {
+      const opt = document.createElement('option')
+      opt.value = kw
+      return opt
+    }))
+  }
+
+  function renderKeywordList() {
+    const list = document.getElementById('kw-list')
+    list.innerHTML = ''
+    // Pinned first, then by rerank score descending; ties keep list order.
+    const sorted = currentKeywords.slice().sort((a, b) =>
+      Number(lockedKeywords.has(b)) - Number(lockedKeywords.has(a)) || keywordScore(b) - keywordScore(a))
+    renderKeywordDatalist(sorted)
+    if (!currentKeywords.length) {
+      const empty = document.createElement('div')
+      empty.className = 'text-xs text-gray-500 px-2 py-1'
+      empty.textContent = '暂无关键词。'
+      list.appendChild(empty)
+      return
+    }
+    const knownSpellings = new Set(glossary.flatMap(e => Object.values(e)))
+    sorted.forEach(function (kw) {
+      const isLocked = lockedKeywords.has(kw)
+      const row = document.createElement('div')
+      row.className = 'flex items-center gap-1 px-2 py-1 rounded hover:bg-gray-700 text-sm text-gray-300 group'
+      const busy = glossaryGenerating.has(kw)
+      const look = glossaryButtonLook(kw, knownSpellings)
+      row.innerHTML = `
+        <span class="flex-1 font-mono text-xs truncate ${isLocked ? 'text-yellow-300' : 'text-gray-300'}">${escapeHtml(kw)}</span>
+        <span class="flex-shrink-0 min-w-6 px-1 text-right font-mono text-[11px] tabular-nums text-gray-500" title="每句提及加 1 分（负分先归零）；未提及且未钉选减 1 分，降至 -100 时自动移除" aria-label="Score ${keywordScore(kw)}">${keywordScore(kw)}</span>
+        <button class="kw-glossary-btn inline-flex flex-shrink-0 items-center transition-colors ${look.cls}" title="${look.title}" ${busy || glossaryGenerating.size >= MAX_CONCURRENT_GLOSSARY_LOOKUPS || !selectedLanguages.length ? 'disabled' : ''}>
+          <iconify-icon icon="${busy ? 'ph:spinner-gap' : 'ph:translate'}" width="14" height="14" class="${busy ? 'animate-spin' : ''}"></iconify-icon>
+        </button>
+        <button class="kw-lock-btn flex-shrink-0 transition-colors ${isLocked ? 'text-yellow-400 hover:text-yellow-200' : 'text-gray-600 hover:text-yellow-400'}" title="${isLocked ? '取消钉选关键词' : '钉选关键词（防止自动移除）'}" data-kw="${escapeHtml(kw)}">
+          <iconify-icon icon="${isLocked ? 'ph:push-pin-fill' : 'ph:push-pin'}" width="14" height="14"></iconify-icon>
+        </button>
+        <button class="kw-remove-btn text-gray-600 hover:text-red-400 transition-colors flex-shrink-0" title="移除关键词" data-kw="${escapeHtml(kw)}">
+          <iconify-icon icon="ph:x" width="14" height="14"></iconify-icon>
+        </button>
+      `
+      row.querySelector('.kw-glossary-btn').addEventListener('click', function () {
+        generateGlossaryEntry(kw)
+      })
+      row.querySelector('.kw-lock-btn').addEventListener('click', function () {
+        if (lockedKeywords.has(kw)) {
+          lockedKeywords.delete(kw)
+        } else {
+          lockedKeywords.add(kw)
+        }
+        updateKeywordLabel()
+        renderKeywordList()
+        debouncedSaveKeywords()
+      })
+      row.querySelector('.kw-remove-btn').addEventListener('click', function () {
+        currentKeywords = currentKeywords.filter(function (k) { return k !== kw })
+        lockedKeywords.delete(kw)
+        updateKeywordLabel()
+        renderKeywordList()
+        debouncedSaveKeywords()
+      })
+      list.appendChild(row)
+    })
+  }
+
+  // 关键词 the server hasn't scored yet (just added or pinned) count as 1, like the backend.
+  function keywordScore(kw) {
+    return Object.hasOwn(keywordScores, kw) ? keywordScores[kw] : 1
+  }
+
+  // 关键词 being looked up right now. Held outside the DOM because
+  // syncKeywords repaints the whole list every 5s, which would wipe a spinner.
+  const MAX_CONCURRENT_GLOSSARY_LOOKUPS = 3 // the generate endpoint allows 10 per minute per account
+  const glossaryGenerating = new Set() // keywords with a lookup in flight
+
+  function showGlossaryStatus(message) {
+    const status = document.getElementById('kw-lookup-status')
+    status.classList.remove('hidden')
+    status.textContent = message
+  }
+
+  // Look of a keyword row's "look this term up" button. `known` is the set of
+  // every spelling in the glossary, built once per repaint by the caller rather
+  // than rescanned per row.
+  function glossaryButtonLook(kw, known) {
+    if (glossaryGenerating.has(kw)) return { cls: 'text-blue-400', title: '正在查询术语…' }
+    if (glossaryGenerating.size >= MAX_CONCURRENT_GLOSSARY_LOOKUPS) {
+      return { cls: 'text-gray-700', title: `最多同时查询 ${MAX_CONCURRENT_GLOSSARY_LOOKUPS} 个术语，请等待一项完成` }
+    }
+    if (!selectedLanguages.length) return { cls: 'text-gray-700', title: '请先设置翻译语言' }
+    if (known.has(kw)) return { cls: 'text-blue-400 hover:text-blue-200', title: '术语已存在，重新查询' }
+    return { cls: 'text-gray-600 hover:text-blue-400', title: '查询该术语并加入术语表' }
+  }
+
+  // Ask the server to find this term's spelling in each target language, then
+  // merge it in the same way an imported file would be.
+  async function generateGlossaryEntry(kw) {
+    if (glossaryGenerating.has(kw) || glossaryGenerating.size >= MAX_CONCURRENT_GLOSSARY_LOOKUPS || !selectedLanguages.length) return
+    const statusEl = document.getElementById('settings-status')
+    if (glossary.length + glossaryGenerating.size >= GLOSSARY_MAX) {
+      const message = `术语表已满（最多 ${GLOSSARY_MAX} 条）`
+      statusEl.textContent = message
+      showGlossaryStatus(message)
+      return
+    }
+    glossaryGenerating.add(kw)
+    showGlossaryStatus(`正在联网查询“${kw}”… 查询期间可以关闭此窗口。`)
+    renderKeywordList()
+    statusEl.textContent = `正在查询“${kw}”`
+    let resultMessage = ''
+    try {
+      const res = await fetch(`/api/session/${sid}/glossary/generate`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ term: kw })
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        resultMessage = erMessage(data.detail) || '术语查询失败'
+        statusEl.textContent = resultMessage
+        return
+      }
+      const count = Object.keys(data.entry).length
+      glossary = mergeGlossary(glossary, [data.entry])
+      updateDictLabel()
+      renderGlossaryList()
+      // After the save, so its own '已保存' doesn't overwrite the summary.
+      await saveGlossary()
+      resultMessage = `Added "${kw}" in ${count} language${count === 1 ? '' : 's'}`
+      statusEl.textContent = resultMessage
+    } catch (e) {
+      resultMessage = '术语查询失败，请检查网络后重试。'
+      statusEl.textContent = resultMessage
+      console.error('失败 to generate glossary entry:', e)
+    } finally {
+      glossaryGenerating.delete(kw)
+      showGlossaryStatus(resultMessage)
+      renderKeywordList()
+    }
+  }
+
+  async function loadKeywords() {
+    try {
+      const res = await fetch(`/api/session/${sid}/keywords`, { credentials: 'same-origin' })
+      if (res.ok) {
+        const data = await res.json()
+        currentKeywords = data.keywords
+        lockedKeywords = new Set(data.locked_keywords || [])
+        keywordScores = data.scores || {}
+        if (!kwDetailsInitialized) {
+          kwDetailsInitialized = true
+          const details = document.getElementById('kw-generate-details')
+          if (details) details.open = currentKeywords.length === 0
+        }
+        updateKeywordLabel()
+        renderKeywordList()
+      }
+    } catch (e) {
+      console.error('失败 to load keywords:', e)
+    }
+  }
+
+  async function loadAutoKeywords() {
+    try {
+      const res = await fetch(`/api/session/${sid}/auto-keywords`, { credentials: 'same-origin' })
+      if (!res.ok) return
+      const data = await res.json()
+      const cb = document.getElementById('kw-auto-checkbox')
+      if (cb) cb.checked = !!data.enabled
+    } catch (e) {
+      console.error('失败 to load auto_keywords:', e)
+    }
+  }
+
+  async function saveAutoKeywords(enabled) {
+    await saveSessionField('auto-keywords', { enabled: !!enabled }, 'settings-status')
+  }
+
+  // Merge server keywords into the local list without overwriting user edits.
+  // New keywords added server-side (by auto-extraction) are appended locally.
+  // 关键词 removed server-side (e.g. evicted due to low score) are dropped
+  // locally unless they are pinned.
+  // Skipped while a save is in flight to avoid a race where the server still
+  // holds a pre-deletion snapshot and re-adds a keyword the user just removed.
+  async function syncKeywords() {
+    if (keywordSavePending || keywordGenerating) return
+    try {
+      const res = await fetch(`/api/session/${sid}/keywords`, { credentials: 'same-origin' })
+      if (!res.ok) return
+      const data = await res.json()
+      const serverKeywords = data.keywords
+      const prevScores = keywordScores
+      keywordScores = data.scores || {}
+      const serverSet = new Set(serverKeywords)
+      const currentSet = new Set(currentKeywords)
+      let changed = Object.keys(keywordScores).length !== Object.keys(prevScores).length ||
+        Object.keys(keywordScores).some(kw => prevScores[kw] !== keywordScores[kw])
+      // 添加 new server-side keywords
+      for (const kw of serverKeywords) {
+        if (!currentSet.has(kw)) {
+          currentKeywords.push(kw)
+          changed = true
+        }
+      }
+      // Remove keywords that the server dropped and are not pinned
+      const filtered = currentKeywords.filter(kw => serverSet.has(kw) || lockedKeywords.has(kw))
+      if (filtered.length !== currentKeywords.length) changed = true
+      currentKeywords = filtered
+      if (changed) {
+        updateKeywordLabel()
+        renderKeywordList()
+      }
+    } catch (e) {
+      // Silently ignore sync errors to avoid spamming console during normal operation
+    }
+  }
+
+  function debouncedSaveKeywords() {
+    const statusEl = document.getElementById('settings-status')
+    statusEl.textContent = '正在保存…'
+    keywordSavePending = true
+    clearTimeout(keywordSaveTimer)
+    keywordSaveTimer = setTimeout(saveKeywords, SAVE_DEBOUNCE_MS)
+  }
+
+  async function saveKeywords() {
+    const statusEl = document.getElementById('settings-status')
+    statusEl.textContent = '正在保存'
+    keywordSavePending = true
+    let saved = false
+    const seeded = Array.from(keywordSeeds)
+    try {
+      const res = await fetch(`/api/session/${sid}/keywords`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords: currentKeywords, locked_keywords: Array.from(lockedKeywords), seeded })
+      })
+      if (res.ok) {
+        saved = true
+        for (const kw of seeded) keywordSeeds.delete(kw)
+        statusEl.textContent = '已保存'
+      } else {
+        const err = await res.json()
+        statusEl.textContent = erMessage(err.detail) || '出错'
+      }
+    } catch (e) {
+      statusEl.textContent = '出错'
+      console.error('失败 to save keywords:', e)
+    } finally {
+      keywordSavePending = false
+      keywordSaveQueued = false
+    }
+    return saved
+  }
+
+  async function generateKeywordsFromText() {
+    if (keywordGenerating) return
+
+    const input = document.getElementById('kw-generate-text')
+    const button = document.getElementById('kw-generate-btn')
+    const icon = document.getElementById('kw-generate-icon')
+    const status = document.getElementById('kw-generate-status')
+    const statusEl = document.getElementById('settings-status')
+    const text = input.value.trim()
+    if (!text) {
+      status.classList.remove('hidden')
+      status.textContent = '请先粘贴参考文字。'
+      input.focus()
+      return
+    }
+
+    keywordGenerating = true
+    input.disabled = true
+    button.disabled = true
+    icon.setAttribute('icon', 'ph:spinner-gap')
+    icon.classList.add('animate-spin')
+    status.classList.remove('hidden')
+    status.textContent = '正在提取人名、专业术语和关键短语…'
+    statusEl.textContent = '正在生成关键词'
+
+    try {
+      const res = await fetch(`/api/session/${sid}/keywords/generate`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        status.textContent = erMessage(data.detail) || '关键词生成失败'
+        statusEl.textContent = erMessage(data.detail) || '出错'
+        return
+      }
+
+      const generated = Array.isArray(data.keywords) ? data.keywords : []
+      if (!generated.length) {
+        status.textContent = '未在文字中找到关键词。'
+        statusEl.textContent = '未找到关键词'
+        return
+      }
+      // Added unpinned, like the transcript's own extractions; the server seeds
+      // them above those so they lead the prompts until the talk stops mentioning them.
+      let added = 0
+      for (const kw of generated) {
+        if (!currentKeywords.includes(kw)) {
+          currentKeywords.push(kw)
+          keywordSeeds.add(kw)
+          added++
+        }
+      }
+
+      updateKeywordLabel()
+      renderKeywordList()
+      if (added) {
+        const saved = await saveKeywords()
+        if (!saved) {
+          status.textContent = '关键词已生成，但保存失败。'
+          return
+        }
+      }
+
+      input.value = ''
+      if (added) {
+        status.textContent = `已添加 ${added} 个关键词。`
+        statusEl.textContent = '关键词已添加'
+      } else {
+        status.textContent = '这些关键词已在列表中。'
+        statusEl.textContent = '没有新关键词'
+      }
+    } catch (e) {
+      status.textContent = '关键词生成失败，请检查网络后重试。'
+      statusEl.textContent = '出错'
+      console.error('失败 to generate keywords:', e)
+    } finally {
+      keywordGenerating = false
+      input.disabled = false
+      button.disabled = false
+      icon.setAttribute('icon', 'ph:sparkle')
+      icon.classList.remove('animate-spin')
+    }
+  }
+
+  // ── 多语术语表 panel ───────────────────────────────────────────────────────
+  // [{ "en-US": "example", "zh-Hant-TW": "範例", ... }] - one term per entry,
+  // spelled out per language. The server swaps the other spellings for the
+  // target language's one before translating.
+  let glossary = []
+  let glossarySaveTimer = null
+  let glossaryRevision = 0 // bumped by every local edit; a reload started earlier is stale
+  let glossarySaving = Promise.resolve()
+  let glossarySavesPending = 0
+  const GLOSSARY_MAX = 200
+  const GLOSSARY_MAX_TERM_LEN = 200 // mirrors translation_service.GLOSSARY_MAX_TERM_LEN
+  // Index of the row being edited in place (-1 = none). Only one at a time; the
+  // edit row itself holds the pending values, in its inputs.
+  let glossaryEditIndex = -1
+  // Makes each editor's datalist id unique: the edit row and the add form can
+  // both be in the DOM.
+  let glossaryEditorSeq = 0
+
+  function updateDictLabel() {
+    const label = document.getElementById('td-dropdown-label')
+    const terms = glossary.length
+    const rules = textDictionary.length
+    if (!terms && !rules) {
+      label.textContent = '无'
+      return
+    }
+    const parts = []
+    if (terms) parts.push(`${terms} 条术语`)
+    if (rules) parts.push(`${rules} 条规则`)
+    label.textContent = parts.join(', ')
+  }
+
+  function renderGlossaryList() {
+    const list = document.getElementById('gl-list')
+    list.innerHTML = ''
+    document.getElementById('gl-export-btn').textContent = glossary.length ? '导出' : '导出示例'
+    // Which terms are in the glossary decides how the keyword rows' lookup
+    // buttons look, so the two lists always repaint together.
+    renderKeywordList()
+    if (!glossary.length) {
+      const empty = document.createElement('div')
+      empty.className = 'text-xs text-gray-500 px-2 py-1'
+      empty.textContent = '暂无术语。'
+      list.appendChild(empty)
+      return
+    }
+    // A code that isn't a target language of this session can never be swapped
+    // in, so it is dimmed; an entry with no target language at all is inert and
+    // says so, instead of silently doing nothing (usually a code typo, e.g.
+    // zh-TW where the session uses zh-Hant-TW).
+    const targets = new Set(selectedLanguages)
+    glossary.forEach(function (entry, idx) {
+      if (idx === glossaryEditIndex) {
+        const editor = buildGlossaryEntryEditor(glossary[idx], {
+          submitLabel: '保存',
+          onSave(edited) {
+            glossary[idx] = edited
+            glossaryEditIndex = -1
+            updateDictLabel()
+            renderGlossaryList()
+            debouncedSaveGlossary()
+          },
+          onCancel() {
+            glossaryEditIndex = -1
+            renderGlossaryList()
+          },
+        })
+        list.appendChild(editor)
+        editor.querySelector('input')?.focus()
+        return
+      }
+      const row = document.createElement('div')
+      row.className = 'flex items-center gap-1 px-2 py-1 rounded hover:bg-gray-700 text-sm text-gray-300'
+      const inactive = !Object.keys(entry).some(lang => targets.has(lang))
+      const chips = Object.entries(entry).map(function ([lang, term]) {
+        const on = targets.has(lang)
+        return `
+        <span class="flex items-center gap-1 flex-shrink-0" ${on ? '' : 'title="不是本场次的翻译语言"'}>
+          <span class="text-[10px] px-1 py-0.5 rounded bg-gray-700 ${on ? 'text-gray-400' : 'text-gray-600'}">${escapeHtml(lang)}</span>
+          <span class="font-mono text-xs ${on ? 'text-blue-300' : 'text-gray-600'}">${escapeHtml(term)}</span>
+        </span>`
+      }).join('')
+      const warning = inactive ? `
+        <span class="text-[10px] px-1 py-0.5 rounded bg-amber-900 text-amber-300 flex-shrink-0"
+          title="这些语言均未被选为翻译语言，此术语不会生效">unused</span>` : ''
+      row.innerHTML = `
+        <div class="flex-1 flex flex-wrap gap-x-2 gap-y-1 min-w-0">${chips}</div>
+        ${warning}
+        <button class="gl-edit-btn text-gray-600 hover:text-blue-400 transition-colors flex-shrink-0" title="编辑 term">
+          <iconify-icon icon="ph:pencil-simple" width="14" height="14"></iconify-icon>
+        </button>
+        <button class="gl-remove-btn text-gray-600 hover:text-red-400 transition-colors flex-shrink-0" title="移除术语">
+          <iconify-icon icon="ph:x" width="14" height="14"></iconify-icon>
+        </button>
+      `
+      row.querySelector('.gl-edit-btn').addEventListener('click', function () {
+        closeGlossaryAddForm()
+        glossaryEditIndex = idx
+        renderGlossaryList()
+      })
+      row.querySelector('.gl-remove-btn').addEventListener('click', function () {
+        glossary.splice(idx, 1)
+        updateDictLabel()
+        renderGlossaryList()
+        debouncedSaveGlossary()
+      })
+      list.appendChild(row)
+    })
+  }
+
+  // Enter runs `action`, unless an IME is composing (Enter then confirms the
+  // candidate, not the form).
+  function onEnterKey(event, action) {
+    if (event.key !== 'Enter' || isImeComposing(event)) return
+    event.preventDefault()
+    action()
+  }
+
+  // The editor for one term, used both in place on a row and as the new-term
+  // form: a spelling input per language, a row to add another language, and
+  // cancel/submit. AI lookups and imports both land guesses in the glossary, so
+  // a wrong rendering has to be fixable without deleting the term and
+  // re-importing a hand-written file. `onSave` gets the trimmed entry, already
+  // checked to have at least two spellings.
+  function buildGlossaryEntryEditor(entry, { submitLabel, onSave, onCancel }) {
+    const row = document.createElement('div')
+    row.className = 'flex flex-col gap-1 px-2 py-2 rounded bg-gray-800 border border-gray-600'
+    const listId = `gl-lang-options-${++glossaryEditorSeq}`
+    row.innerHTML = `
+      <div class="gl-edit-fields flex flex-col gap-1"></div>
+      <div class="flex items-center gap-1">
+        <input class="gl-new-lang panel-input flex-none w-24 font-mono" placeholder="语言代码" list="${listId}" maxlength="${GLOSSARY_MAX_TERM_LEN}">
+        <datalist id="${listId}">${selectedLanguages.map(c => `<option value="${escapeHtml(c)}"></option>`).join('')}</datalist>
+        <input class="gl-new-term panel-input font-mono" placeholder="术语写法" maxlength="${GLOSSARY_MAX_TERM_LEN}">
+        <button class="gl-lang-add-btn panel-add-btn">添加 language</button>
+      </div>
+      <div class="flex justify-end gap-1">
+        <button class="gl-cancel-btn panel-add-btn">取消</button>
+        <button class="gl-save-btn panel-add-btn">${escapeHtml(submitLabel)}</button>
+      </div>
+    `
+    // The fields are the edit state - no separate draft object to keep in step
+    // with what the user has typed. Adding and removing a language touches only
+    // this container, so the rest of the list (and the focused input) stays put.
+    const fields = row.querySelector('.gl-edit-fields')
+    const langInput = row.querySelector('.gl-new-lang')
+    const termInput = row.querySelector('.gl-new-term')
+
+    function addField(lang, term) {
+      const field = document.createElement('div')
+      field.className = 'flex items-center gap-1'
+      field.innerHTML = `
+        <span class="text-[10px] px-1 py-0.5 rounded bg-gray-700 text-gray-400 w-24 flex-shrink-0 truncate" title="${escapeHtml(langLabel(lang))}">${escapeHtml(lang)}</span>
+        <input class="gl-edit-input panel-input font-mono" data-lang="${escapeHtml(lang)}" value="${escapeHtml(term)}" placeholder="${escapeHtml(langLabel(lang))}" maxlength="${GLOSSARY_MAX_TERM_LEN}">
+        <button class="gl-lang-remove-btn text-gray-600 hover:text-red-400 transition-colors flex-shrink-0" title="移除此语言">
+          <iconify-icon icon="ph:x" width="14" height="14"></iconify-icon>
+        </button>
+      `
+      field.querySelector('.gl-edit-input').addEventListener('keydown', event => onEnterKey(event, save))
+      field.querySelector('.gl-lang-remove-btn').addEventListener('click', () => field.remove())
+      fields.appendChild(field)
+    }
+
+    function addLanguage() {
+      const lang = langInput.value.trim()
+      const term = termInput.value.trim()
+      if (!lang || !term) return
+      // A code already listed gets its spelling updated, not a second field
+      // that would silently win or lose on save.
+      const existing = [...fields.querySelectorAll('.gl-edit-input')].find(input => input.dataset.lang === lang)
+      if (existing) existing.value = term
+      else addField(lang, term)
+      langInput.value = ''
+      termInput.value = ''
+      langInput.focus()
+    }
+
+    function save() {
+      const edited = {}
+      row.querySelectorAll('.gl-edit-input').forEach(function (input) {
+        const term = input.value.trim()
+        if (term) edited[input.dataset.lang] = term
+      })
+      // The server drops a one-spelling entry outright, so say so here rather
+      // than let the term vanish on the next reload.
+      if (Object.keys(edited).length < 2) {
+        document.getElementById('settings-status').textContent = '每条术语至少需要两种语言的写法'
+        return
+      }
+      onSave(edited)
+    }
+
+    Object.entries(entry).forEach(([lang, term]) => addField(lang, term))
+
+    langInput.addEventListener('keydown', event => onEnterKey(event, addLanguage))
+    termInput.addEventListener('keydown', event => onEnterKey(event, addLanguage))
+    row.querySelector('.gl-lang-add-btn').addEventListener('click', addLanguage)
+    row.querySelector('.gl-cancel-btn').addEventListener('click', () => onCancel())
+    row.querySelector('.gl-save-btn').addEventListener('click', save)
+    return row
+  }
+
+  // The new-term form, prefilled with a blank spelling per target language. It
+  // lives outside #gl-list, so list repaints don't wipe a half-typed draft.
+  // It and the row editor are exclusive: opening either closes the other.
+  function openGlossaryAddForm() {
+    glossaryEditIndex = -1
+    renderGlossaryList()
+    const slot = document.getElementById('gl-add-slot')
+    slot.innerHTML = ''
+    const editor = buildGlossaryEntryEditor(Object.fromEntries(selectedLanguages.map(c => [c, ''])), {
+      submitLabel: '添加',
+      onSave(edited) {
+        if (addGlossaryEntry(edited)) closeGlossaryAddForm()
+      },
+      onCancel: closeGlossaryAddForm,
+    })
+    slot.appendChild(editor)
+    slot.classList.remove('hidden')
+    document.getElementById('gl-add-btn').disabled = true
+    editor.querySelector('input')?.focus()
+  }
+
+  function closeGlossaryAddForm() {
+    const slot = document.getElementById('gl-add-slot')
+    slot.innerHTML = ''
+    slot.classList.add('hidden')
+    document.getElementById('gl-add-btn').disabled = false
+  }
+
+  // 添加 a hand-written entry, merged like an import: one sharing a spelling for
+  // the same language replaces the existing entry. False if the list is full.
+  function addGlossaryEntry(entry) {
+    const merged = mergeGlossary(glossary, [entry])
+    if (merged.length > GLOSSARY_MAX) {
+      document.getElementById('settings-status').textContent = `术语表已满（最多 ${GLOSSARY_MAX} 条）`
+      return false
+    }
+    glossary = merged
+    glossaryEditIndex = -1
+    updateDictLabel()
+    renderGlossaryList()
+    saveGlossary()
+    return true
+  }
+
+  async function loadGlossary() {
+    const revision = glossaryRevision
+    try {
+      const res = await fetch(`/api/session/${sid}/glossary`, { credentials: 'same-origin' })
+      if (res.ok) {
+        const data = await res.json()
+        if (revision !== glossaryRevision) return
+        glossary = Array.isArray(data.glossary) ? data.glossary : []
+        // Row indices don't survive a reload, so an open editor can't either.
+        // 正在同步 is suppressed while any modal is open, so this only fires
+        // between edits, not under the user's fingers.
+        glossaryEditIndex = -1
+        updateDictLabel()
+        renderGlossaryList()
+      }
+    } catch (e) {
+      console.error('失败 to load glossary:', e)
+    }
+  }
+
+  function debouncedSaveGlossary() {
+    glossaryRevision++
+    document.getElementById('settings-status').textContent = '正在保存'
+    clearTimeout(glossarySaveTimer)
+    glossarySaveTimer = setTimeout(saveGlossary, 600)
+  }
+
+  // Whole-list saves run in order so an older list never lands after a newer one.
+  // `glossary` is read when the queued save runs, so a later save sends the newest
+  // list; saveSessionField swallows errors, so the chain never rejects.
+  function saveGlossary() {
+    clearTimeout(glossarySaveTimer)
+    glossarySaveTimer = null
+    glossaryRevision++
+    glossarySavesPending++
+    glossarySaving = glossarySaving.then(async () => {
+      try { await saveSessionField('glossary', { glossary }, 'settings-status') }
+      finally { glossarySavesPending-- }
+    })
+    return glossarySaving
+  }
+
+  // Parse an imported file into entries, or throw with a user-facing message.
+  function parseGlossaryFile(raw) {
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch (e) {
+      throw new Error('JSON 格式无效')
+    }
+    if (!Array.isArray(data)) throw new Error('请提供 JSON 数组')
+    const entries = []
+    for (const item of data) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const entry = {}
+      for (const [lang, term] of Object.entries(item)) {
+        if (typeof term === 'string' && term.trim()) entry[lang] = term.trim()
+      }
+      // One spelling alone has nothing to replace; the server drops these too.
+      if (Object.keys(entry).length >= 2) entries.push(entry)
+    }
+    if (!entries.length) throw new Error('没有可用的术语')
+    return entries
+  }
+
+  // A starter file for an empty glossary, keyed by this session's own target
+  // languages (plus en-US, the usual spoken one) so the codes are already the
+  // ones that will match - a hand-written zh-TW instead of zh-Hant-TW is the
+  // easiest way to end up with a term that never fires.
+  function exampleGlossary() {
+    const codes = [...new Set(['en-US', ...selectedLanguages])]
+    return ['Lin Wei-ting', 'ER翻译系统'].map(term => Object.fromEntries(
+      codes.map(code => [code, code === 'en-US' ? term : `${term} in ${code}`])
+    ))
+  }
+
+  function exportGlossary() {
+    const filled = glossary.length > 0
+    const blob = new Blob([JSON.stringify(filled ? glossary : exampleGlossary(), null, 2)],
+      { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filled ? `glossary-${sid}.json` : 'glossary-example.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // Merge imported entries into the current list. An imported entry replaces an
+  // existing one outright when they share a spelling for the same language, so
+  // re-importing a corrected file updates in place instead of duplicating.
+  function mergeGlossary(existing, incoming) {
+    const merged = existing.slice()
+    for (const entry of incoming) {
+      const idx = merged.findIndex(e => Object.entries(entry).some(([lang, term]) => e[lang] === term))
+      if (idx >= 0) merged[idx] = entry
+      else merged.push(entry)
+    }
+    return merged
+  }
+
+  // ── Text mapping panel ───────────────────────────────────────────────────
+  let textDictionary = []  // [{ from, to, target }] - target is 'flow' or a language code
+  let textDictSaveTimer = null
+  // Every save sends the whole list, so nothing may be added before the stored
+  // rules have loaded: the save would replace them with the new rule alone.
+  let textDictionaryLoaded = false
+  // Re-run the flow dictionary over on-screen flow lines. Assigned by the flow
+  // panel IIFE; called whenever textDictionary changes so a rule added to fix a
+  // mistake retro-fixes the committed lines already shown, not just future ones.
+  let reapplyFlowDict = function () {}
+
+  // Resolve a language code to a human label using the language presets.
+  function langLabel(code) {
+    const preset = PRESET_LANGUAGES.find(l => l.code === code)
+    return preset ? preset.label : code
+  }
+
+  function targetLabel(target) {
+    return (!target || target === 'flow') ? '识别原文' : langLabel(target)
+  }
+
+  // 术语与纠错 targets and viewer URL options share the session's language set.
+  // Call this wherever selectedLanguages changes.
+  function onLanguagesChanged() {
+    renderTargetOptions()
+    renderGlossaryList()
+    renderViewerShowOptions()
+  }
+
+  function syncDictionaryToListSuggestion() {
+    const sel = document.getElementById('td-target-select')
+    const toInput = document.getElementById('td-to-input')
+    if (!sel || !toInput) return
+    if (sel.value === 'flow' || sel.value === '') {
+      toInput.setAttribute('list', 'kw-suggestions-datalist')
+    } else {
+      toInput.removeAttribute('list')
+    }
+  }
+
+  // Populate the add-row target <select> with 识别原文 + the session's languages.
+  function renderTargetOptions() {
+    const sel = document.getElementById('td-target-select')
+    if (!sel) return
+    const prev = sel.value
+    const opts = ['<option value="flow">识别原文</option>']
+      .concat(selectedLanguages.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(langLabel(c))}</option>`))
+    sel.innerHTML = opts.join('')
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev
+    syncDictionaryToListSuggestion()
+  }
+
+  function renderTextDictList() {
+    renderTargetOptions()
+    const list = document.getElementById('td-list')
+    list.innerHTML = ''
+    if (!textDictionary.length) {
+      const empty = document.createElement('div')
+      empty.className = 'text-xs text-gray-500 px-2 py-1'
+      empty.textContent = '暂无替换规则。'
+      list.appendChild(empty)
+      return
+    }
+    textDictionary.forEach(function (rule, idx) {
+      const row = document.createElement('div')
+      row.className = 'grid grid-cols-[1fr_auto_1fr_auto] items-center gap-1 px-2 py-1 rounded hover:bg-gray-700 text-sm text-gray-300'
+      row.innerHTML = `
+        <div class="flex gap-1 items-center">
+          <span class="badge-target text-[10px] px-1 py-0.5 rounded bg-gray-700 text-gray-300 flex-shrink-0">${escapeHtml(targetLabel(rule.target))}</span>
+          <span class="flex-1 font-mono text-xs truncate text-gray-300">${escapeHtml(rule.from)}</span>
+        </div>
+        <iconify-icon icon="ph:arrow-right" width="14" height="14" class="text-gray-500 flex-shrink-0"></iconify-icon>
+        <span class="flex-1 font-mono text-xs truncate text-blue-300">${escapeHtml(rule.to)}</span>
+        <button class="td-remove-btn text-gray-600 hover:text-red-400 transition-colors flex-shrink-0" title="移除规则">
+          <iconify-icon icon="ph:x" width="14" height="14"></iconify-icon>
+        </button>
+      `
+      row.querySelector('.td-remove-btn').addEventListener('click', function () {
+        textDictionary.splice(idx, 1)
+        updateDictLabel()
+        renderTextDictList()
+        reapplyFlowDict()
+        debouncedSaveTextDict()
+      })
+      list.appendChild(row)
+    })
+  }
+
+  async function loadTextDictionary() {
+    try {
+      const res = await fetch(`/api/session/${sid}/text-dictionary`, { credentials: 'same-origin' })
+      if (res.ok) {
+        const data = await res.json()
+        textDictionary = Array.isArray(data.text_dictionary) ? data.text_dictionary : []
+        textDictionaryLoaded = true
+        updateDictLabel()
+        renderTextDictList()
+        reapplyFlowDict()
+      }
+    } catch (e) {
+      console.error('失败 to load text dictionary:', e)
+    }
+  }
+
+  // The server refuses the whole dictionary when any rule breaks these limits, so a
+  // rule that would is never added (see update_session_text_dictionary_endpoint).
+  const TEXT_RULE_MAX_CHARS = 200
+  const TEXT_DICT_MAX_RULES = 200
+
+  function findTextRule(from, target) {
+    return textDictionary.find(r => r.from === from && (r.target || 'flow') === (target || 'flow'))
+  }
+
+  // Why a rule cannot be added or updated right now, or '' when it can.
+  function textRuleProblem(rawFrom, to, target) {
+    const from = rawFrom.trim()
+    if (!textDictionaryLoaded) return '字典尚未加载完成，暂时无法添加规则。'
+    if ([...from].length > TEXT_RULE_MAX_CHARS || [...to].length > TEXT_RULE_MAX_CHARS) {
+      return `内容过长：每侧最多 ${TEXT_RULE_MAX_CHARS} 个字符。`
+    }
+    if (from && !findTextRule(from, target) && textDictionary.length >= TEXT_DICT_MAX_RULES) {
+      return `字典已满（最多 ${TEXT_DICT_MAX_RULES} 条规则）。`
+    }
+    return ''
+  }
+
+  // 添加 a rule, or update the one with the same (from, target), and save. `from` is
+  // trimmed and required; `to` is kept verbatim (may be empty). Refused while
+  // textRuleProblem() names a problem.
+  function addTextRule(rawFrom, to, target) {
+    const from = rawFrom.trim()
+    if (!from || textRuleProblem(from, to, target)) return false
+    const resolvedTarget = target || 'flow'
+    const existing = findTextRule(from, resolvedTarget)
+    if (existing) existing.to = to
+    else textDictionary.push({ from, to, target: resolvedTarget })
+    updateDictLabel()
+    renderTextDictList()
+    reapplyFlowDict()
+    saveTextDictionary()
+    return true
+  }
+
+  function debouncedSaveTextDict() {
+    document.getElementById('settings-status').textContent = '正在保存'
+    clearTimeout(textDictSaveTimer)
+    textDictSaveTimer = setTimeout(saveTextDictionary, 600)
+  }
+
+  function saveTextDictionary() {
+    return saveSessionField('text-dictionary', { text_dictionary: textDictionary }, 'settings-status')
+  }
+
+  // ── 协作者 panel (primary owner only) ────────────────────────────────
+  let coOwners = []
+
+  function updateCoOwnersLabel() {
+    const label = document.getElementById('co-dropdown-label')
+    if (!label) return
+    const total = coOwners.length
+    label.textContent = !total ? '无' : `${total} 位协作者`
+  }
+
+  function renderCoOwnersList() {
+    const list = document.getElementById('co-list')
+    if (!list) return
+    list.innerHTML = ''
+    if (!coOwners.length) {
+      const empty = document.createElement('div')
+      empty.className = 'text-xs text-gray-500 px-2 py-1'
+      empty.textContent = '暂无协作者。'
+      list.appendChild(empty)
+      return
+    }
+    coOwners.forEach(function (e) {
+      const row = document.createElement('div')
+      row.className = 'flex items-center gap-1 px-2 py-1 rounded hover:bg-gray-700 text-sm text-gray-300'
+      row.innerHTML = `
+        <span class="flex-1 font-mono text-xs truncate text-gray-300">${escapeHtml(e)}</span>
+        <button class="co-remove-btn text-gray-600 hover:text-red-400 transition-colors flex-shrink-0" title="移除协作者" data-email="${escapeHtml(e)}">
+          <iconify-icon icon="ph:x" width="14" height="14"></iconify-icon>
+        </button>
+      `
+      row.querySelector('.co-remove-btn').addEventListener('click', function () {
+        removeCoOwner(e)
+      })
+      list.appendChild(row)
+    })
+  }
+
+  async function coOwnerMutation(label, fetchOpts) {
+    const statusEl = document.getElementById('settings-status')
+    if (statusEl) statusEl.textContent = '正在保存'
+    try {
+      const res = await fetch(fetchOpts.url, fetchOpts.init)
+      if (res.ok) {
+        const data = await res.json()
+        coOwners = data.co_owners || []
+        if (data.secret_key) updateUserSecretKey(data.secret_key)
+        updateCoOwnersLabel()
+        renderCoOwnersList()
+        updateSettingsSyncForCoOwnerCount()
+        if (statusEl) statusEl.textContent = '已保存'
+      } else {
+        const err = await res.json().catch(() => ({}))
+        if (statusEl) statusEl.textContent = erMessage(err.detail) || '出错'
+      }
+    } catch (e) {
+      if (statusEl) statusEl.textContent = '出错'
+      console.error(`失败 to ${label}:`, e)
+    }
+  }
+
+  async function loadCoOwners() {
+    if (!isPrimaryOwner) return
+    try {
+      const res = await fetch(`/api/session/${sid}/co-owners`, { credentials: 'same-origin' })
+      if (!res.ok) return
+      const data = await res.json()
+      coOwners = data.co_owners || []
+      updateCoOwnersLabel()
+      renderCoOwnersList()
+      updateSettingsSyncForCoOwnerCount()
+    } catch (e) {
+      console.error('失败 to load co-owners:', e)
+    }
+  }
+
+  function addCoOwner(email) {
+    return coOwnerMutation('添加协作者', {
+      url: `/api/session/${sid}/co-owners`,
+      init: {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      },
+    })
+  }
+
+  function removeCoOwner(email) {
+    return coOwnerMutation('移除协作者', {
+      url: `/api/session/${sid}/co-owners/${encodeURIComponent(email)}`,
+      init: { method: 'DELETE', credentials: 'same-origin' },
+    })
+  }
+
+  // ── 设置 sync ────────────────────────────────────────────────────────
+  // Two paths keep co-owners' panels in sync:
+  //   • push (socket event)  → applySettingsUpdate(kind)   (~instant)
+  //   • pull (5s polling)    → syncSettings()              (backstop)
+  // `isInteracting()` blocks a reload while the user is mid-edit so their
+  // pending input isn't clobbered. `polled: false` means the kind relies
+  // on a dedicated sync path (keywords: syncKeywords reconciler; co-owners:
+  // primary-only, refreshed by the socket event).
+  function isAnySettingsDropdownOpen() {
+    const ids = ['lang-dropdown-panel', 'kw-dropdown-panel', 'td-dropdown-panel', 'co-dropdown-panel']
+    return ids.some(id => {
+      const el = document.getElementById(id)
+      return el && !el.classList.contains('hidden')
+    })
+  }
+
+  const focused = id => {
+    const el = document.getElementById(id)
+    return !!el && document.activeElement === el
+  }
+
+  const SETTINGS_KINDS = {
+    'languages':       { load: loadLanguages,      isInteracting: () => langSaveInFlight || !!langSaveTimer, polled: true },
+    'keywords':        { load: loadKeywords,       isInteracting: () => keywordSavePending || keywordGenerating,     polled: false },
+    'auto-keywords':   { load: loadAutoKeywords,   isInteracting: () => focused('kw-auto-checkbox'),         polled: true },
+    'text-dictionary': { load: loadTextDictionary, isInteracting: () => !!textDictSaveTimer,                 polled: true },
+    'glossary':        { load: loadGlossary,       isInteracting: () => !!glossarySaveTimer || glossarySavesPending > 0, polled: true },
+    'stt-provider':    { load: loadEngineAndLanguage,
+                                                   isInteracting: () => focused('stt-provider-select'),      polled: true },
+    'scribe-language': { load: loadScribeLanguage, isInteracting: () => focused('scribe-lang-select'),       polled: true },
+    'translate-tone':  { load: loadTranslateTone,  isInteracting: () => focused('tone-custom-input'),        polled: true },
+    'co-owners':       { load: loadCoOwners,       isInteracting: () => false,                               polled: false },
+    // Admin-set limit (never edited here): applied even with a modal open or an
+    // edit pending. The poll backstop is 'languages', whose GET carries the limit.
+    'language-limit':  { load: loadLanguageLimit,  isInteracting: () => false,                               polled: false, alwaysApply: true },
+  }
+
+  function applySettingsUpdate(kind) {
+    const entry = SETTINGS_KINDS[kind]
+    if (!entry) return
+    if (!entry.alwaysApply && (isAnySettingsDropdownOpen() || entry.isInteracting())) return
+    runWithSyncStatus(entry.load())
+  }
+
+  // Flash "正在同步" on the status label while a reload is in flight, then
+  // settle to "已保存". Defers to in-progress save states ("正在保存"/"Error")
+  // so a local save isn't clobbered by a concurrent sync.
+  async function runWithSyncStatus(loadPromise) {
+    const statusEl = document.getElementById('settings-status')
+    if (statusEl && !/^(正在保存|出错)/.test(statusEl.textContent)) {
+      statusEl.textContent = '正在同步'
+    }
+    try {
+      await loadPromise
+    } finally {
+      if (statusEl && statusEl.textContent === '正在同步') {
+        statusEl.textContent = '已保存'
+      }
+    }
+  }
+
+  async function syncSettings() {
+    if (isAnySettingsDropdownOpen()) return
+    const tasks = []
+    for (const entry of Object.values(SETTINGS_KINDS)) {
+      if (!entry.polled || entry.isInteracting()) continue
+      tasks.push(entry.load())
+    }
+    if (tasks.length) await runWithSyncStatus(Promise.allSettled(tasks))
+  }
+
+  let settingsSyncInterval = null
+
+  function startSettingsSync() {
+    if (settingsSyncInterval) return
+    settingsSyncInterval = setInterval(syncSettings, 5000)
+  }
+
+  function stopSettingsSync() {
+    if (!settingsSyncInterval) return
+    clearInterval(settingsSyncInterval)
+    settingsSyncInterval = null
+  }
+
+  function updateSettingsSyncForCoOwnerCount() {
+    if (!isPrimaryOwner) return
+    if (coOwners.length > 0) startSettingsSync()
+    else stopSettingsSync()
+  }
+
+  // 协作者 always poll (the primary is their source of truth); the
+  // primary's timer is started lazily once loadCoOwners() finds co-owners.
+  if (!isPrimaryOwner) startSettingsSync()
+
+  function renderViewerShowOptions() {
+    const container = document.getElementById('viewer-show-options')
+    const values = ['', ...selectedLanguages]
+    if (selectedLanguages.length > 1) values.push(selectedLanguages.join(','))
+    container.replaceChildren(...values.map(value => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'viewer-param-btn'
+      btn.dataset.viewerParam = 'show'
+      btn.dataset.value = value
+      btn.textContent = value ? langLabel(value) : '全部'
+      if (!value) btn.setAttribute('data-default', '')
+      return btn
+    }))
+    refreshViewerUrlControls()
+  }
+
+  function getViewerUrl() {
+    const frame = document.getElementById('viewer-frame')
+    try {
+      const liveUrl = frame.contentWindow?.location.href
+      if (liveUrl && liveUrl !== 'about:blank') return new URL(liveUrl)
+    } catch {
+      // Fall back to the configured source if the preview is not same-origin.
+    }
+    return new URL(frame.src)
+  }
+
+  function refreshViewerUrlControls(url = getViewerUrl()) {
+    document.getElementById('current-url-display').textContent = url.href
+    document.querySelectorAll('[data-viewer-param]').forEach(btn => {
+      const value = url.searchParams.get(btn.dataset.viewerParam)
+      const active = value === btn.dataset.value ||
+        (btn.hasAttribute('data-default') && (value === null ||
+          (btn.dataset.viewerParam === 'show' && value === 'all')))
+      btn.classList.toggle('active-param', active)
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false')
+    })
+  }
+
+  function applyViewerUrlParam(btn) {
+    const url = getViewerUrl()
+    const param = btn.dataset.viewerParam
+    const value = btn.dataset.value
+    if ((param === 'theme' && value === 'light') || ((param === 'show' || param === 'embed' || param === 'position') && value === '')) {
+      url.searchParams.delete(param)
+    } else {
+      url.searchParams.set(param, value)
+    }
+    document.getElementById('viewer-frame').src = url.href
+    refreshViewerUrlControls(url)
+  }
+
+  async function copyText(text, fallbackElement = null) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // Clipboard API requires a secure context; use a selected element as fallback.
+    }
+    const element = fallbackElement || document.createElement('textarea')
+    if (!fallbackElement) {
+      element.value = text
+      element.style.position = 'fixed'
+      element.style.opacity = '0'
+      document.body.appendChild(element)
+    }
+    element.select()
+    document.execCommand('copy')
+    if (!fallbackElement) element.remove()
+  }
+
+  async function copyViewerUrl() {
+    await copyText(getViewerUrl().href)
+    const feedback = document.getElementById('copy-feedback')
+    feedback.classList.remove('hidden')
+    setTimeout(() => feedback.classList.add('hidden'), 1800)
+  }
+
+  async function clearViewerScreens() {
+    const btn = document.getElementById('viewer-clear-btn')
+    const label = document.getElementById('viewer-clear-label')
+    btn.disabled = true
+    label.textContent = '正在清空…'
+    try {
+      const res = await fetch(`/api/session/${sid}/viewers/clear`, {
+        method: 'POST',
+        credentials: 'same-origin'
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(erMessage(data.detail) || `请求失败（${res.status}）`)
+      }
+      label.textContent = '已清空'
+    } catch (error) {
+      label.textContent = '失败'
+      console.error('失败 to clear viewer screens:', error)
+    } finally {
+      setTimeout(() => {
+        label.textContent = '清空屏幕'
+        btn.disabled = false
+      }, 1500)
+    }
+  }
+
+  // Wire a popup modal to a trigger button. Open via button click, then run the
+  // optional onOpen callback; close via backdrop, close button, or Escape below.
+  function setupModal(modal, btn, onOpen) {
+    if (!modal || !btn) return
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation()
+      const willOpen = modal.classList.contains('hidden')
+      modal.classList.toggle('hidden')
+      if (willOpen) {
+        if (onOpen) onOpen()
+        const firstInput = modal.querySelector('input:not([type="hidden"])')
+        if (firstInput) setTimeout(() => firstInput.focus(), 0)
+      }
+    })
+    // mousedown, not click: a click's target is the common ancestor of press and
+    // release, so a drag that starts on the panel and ends outside it reports the
+    // overlay and would close the modal mid-edit.
+    modal.addEventListener('mousedown', function (e) {
+      if (e.target === modal) modal.classList.add('hidden')
+    })
+    const closeBtn = modal.querySelector('[data-modal-close]')
+    if (closeBtn) closeBtn.addEventListener('click', () => modal.classList.add('hidden'))
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || isImeComposing(e)) return
+    document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(function (modal) {
+      if (modal.dataset.modalPending !== 'true') modal.classList.add('hidden')
+    })
+  })
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const infoModal = document.getElementById('info-modal')
+    const infoBtn = document.getElementById('info-btn')
+    setupModal(infoModal, infoBtn, refreshViewerUrlControls)
+    infoModal.addEventListener('click', event => {
+      const btn = event.target.closest('[data-viewer-param]')
+      if (btn) applyViewerUrlParam(btn)
+    })
+    document.getElementById('copy-url-btn').addEventListener('click', copyViewerUrl)
+    document.getElementById('viewer-clear-btn').addEventListener('click', clearViewerScreens)
+
+    // Wire up the engine and detect language selects. The language options depend on
+    // the engine, so loadSttProvider populates them and only then is the saved code
+    // applied — hence the sequencing here rather than two independent loads.
+    const sttProviderSelect = document.getElementById('stt-provider-select')
+    if (sttProviderSelect) {
+      sttProviderSelect.addEventListener('change', function () {
+        saveSttProvider(this.value)
+      })
+    }
+    const scribeLangSelect = document.getElementById('scribe-lang-select')
+    if (scribeLangSelect) {
+      scribeLangSelect.addEventListener('change', function () {
+        applySourceTextLang(this.value)
+        saveScribeLanguage(this.value)
+      })
+      loadEngineAndLanguage()
+    }
+
+    loadTranslateTone()
+    loadLanguages()
+    loadKeywords()
+    loadAutoKeywords()
+    loadTextDictionary()
+    loadGlossary()
+    loadCoOwners()
+
+    // 协作者 modal (primary owner only - element is absent for co-owners)
+    const coDropdownBtn = document.getElementById('co-dropdown-btn')
+    const coDropdownPanel = document.getElementById('co-dropdown-panel')
+    if (coDropdownBtn && coDropdownPanel) {
+      setupModal(coDropdownPanel, coDropdownBtn)
+      const coAddBtn = document.getElementById('co-add-btn')
+      const coEmailInput = document.getElementById('co-email-input')
+      coAddBtn.addEventListener('click', function () {
+        const value = (coEmailInput.value || '').trim()
+        if (!value) return
+        addCoOwner(value)
+        coEmailInput.value = ''
+      })
+      coEmailInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !isImeComposing(e)) coAddBtn.click()
+      })
+    }
+
+    const toneSelect = document.getElementById('tone-select')
+    const toneCustomInput = document.getElementById('tone-custom-input')
+    const toneStatusEl = document.getElementById('settings-status')
+    let toneDebounce = null
+    let toneComposing = false
+    function scheduleToneSave(value) {
+      clearTimeout(toneDebounce)
+      if (toneStatusEl) toneStatusEl.textContent = '正在保存'
+      toneDebounce = setTimeout(() => saveTranslateTone(value.trim()), 800)
+    }
+    toneSelect.addEventListener('change', function () {
+      if (this.value === 'custom') {
+        toneCustomInput.classList.remove('hidden')
+        toneCustomInput.focus()
+      } else {
+        toneCustomInput.classList.add('hidden')
+        saveTranslateTone(this.value)
+      }
+    })
+    toneCustomInput.addEventListener('compositionstart', function () { toneComposing = true })
+    toneCustomInput.addEventListener('compositionend', function () {
+      toneComposing = false
+      scheduleToneSave(this.value)
+    })
+    toneCustomInput.addEventListener('input', function (e) {
+      if (toneComposing || e.isComposing) return
+      scheduleToneSave(this.value)
+    })
+    toneCustomInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !isImeComposing(e)) {
+        clearTimeout(toneDebounce)
+        saveTranslateTone(this.value.trim())
+      }
+    })
+
+    // 关键词 + 术语与纠错 modals
+    setupModal(document.getElementById('kw-dropdown-panel'), document.getElementById('kw-dropdown-btn'))
+    setupModal(document.getElementById('td-dropdown-panel'), document.getElementById('td-dropdown-btn'))
+
+    // Import a glossary JSON file
+    const glFileInput = document.getElementById('gl-file-input')
+    document.getElementById('gl-add-btn').addEventListener('click', openGlossaryAddForm)
+    document.getElementById('gl-import-btn').addEventListener('click', () => glFileInput.click())
+    glFileInput.addEventListener('change', function () {
+      const file = this.files && this.files[0]
+      // Clear the input up front so re-picking the same file fires 'change' again.
+      this.value = ''
+      if (!file) return
+      const statusEl = document.getElementById('settings-status')
+      const reader = new FileReader()
+      reader.onerror = function () { statusEl.textContent = '读取失败' }
+      reader.onload = function () {
+        let entries
+        try {
+          entries = parseGlossaryFile(String(reader.result))
+        } catch (e) {
+          statusEl.textContent = e.message
+          return
+        }
+        const merged = mergeGlossary(glossary, entries)
+        if (merged.length > GLOSSARY_MAX) {
+          statusEl.textContent = `术语过多（最多 ${GLOSSARY_MAX} 条）`
+          return
+        }
+        glossary = merged
+        updateDictLabel()
+        renderGlossaryList()
+        saveGlossary()
+      }
+      reader.readAsText(file)
+    })
+
+    document.getElementById('gl-export-btn').addEventListener('click', exportGlossary)
+
+    document.getElementById('gl-clear-btn').addEventListener('click', function () {
+      if (!glossary.length) return
+      if (!confirm('移除全部术语？')) return
+      glossary = []
+      updateDictLabel()
+      renderGlossaryList()
+      saveGlossary()
+    })
+
+    // 添加 custom text mapping
+    document.getElementById('td-add-btn').addEventListener('click', function () {
+      const fromInput = document.getElementById('td-from-input')
+      const toInput = document.getElementById('td-to-input')
+      if (!fromInput.value.trim()) return
+      const target = document.getElementById('td-target-select').value
+      const problem = textRuleProblem(fromInput.value, toInput.value, target)
+      if (problem) {
+        document.getElementById('settings-status').textContent = problem
+        return
+      }
+      addTextRule(fromInput.value, toInput.value, target)
+      fromInput.value = ''
+      toInput.value = ''
+      fromInput.focus()
+    })
+    const tdTargetSelect = document.getElementById('td-target-select')
+    if (tdTargetSelect) tdTargetSelect.addEventListener('change', syncDictionaryToListSuggestion)
+    const tdSubmitOnEnter = function (e) {
+      if (e.key === 'Enter' && !isImeComposing(e)) document.getElementById('td-add-btn').click()
+    }
+    document.getElementById('td-from-input').addEventListener('keydown', tdSubmitOnEnter)
+    document.getElementById('td-to-input').addEventListener('keydown', tdSubmitOnEnter)
+
+    // Auto keywords switch
+    const kwAutoCheckbox = document.getElementById('kw-auto-checkbox')
+    if (kwAutoCheckbox) {
+      kwAutoCheckbox.addEventListener('change', function () {
+        saveAutoKeywords(this.checked)
+      })
+    }
+
+    // 添加 custom keyword (split on ASCII & CJK commas)
+    document.getElementById('kw-custom-add-btn').addEventListener('click', function () {
+      const input = document.getElementById('kw-custom-input')
+      const kws = input.value.split(/[,，、､]/u).map(s => s.trim()).filter(Boolean)
+      if (!kws.length) return
+      for (const kw of kws) {
+        if (!currentKeywords.includes(kw)) {
+          currentKeywords.push(kw)
+        }
+        lockedKeywords.add(kw)
+      }
+      updateKeywordLabel()
+      renderKeywordList()
+      saveKeywords()
+      input.value = ''
+    })
+    document.getElementById('kw-custom-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !isImeComposing(e)) document.getElementById('kw-custom-add-btn').click()
+    })
+    document.getElementById('kw-generate-btn').addEventListener('click', generateKeywordsFromText)
+
+    // 翻译语言 modal
+    setupModal(document.getElementById('lang-dropdown-panel'), document.getElementById('lang-dropdown-btn'))
+
+    // 添加 custom language
+    document.getElementById('lang-custom-add-btn').addEventListener('click', function () {
+      const input = document.getElementById('lang-custom-input')
+      const code = input.value.trim()
+      if (!code) return
+      if (!selectedLanguages.includes(code)) {
+        if (atLanguageLimit()) {
+          document.getElementById('settings-status').textContent = `上限：${maxLanguages} 种语言`
+          return
+        }
+        selectedLanguages.push(code)
+        updateDropdownLabel()
+        renderCheckboxList()
+        onLanguagesChanged()
+        saveLanguages()
+      }
+      input.value = ''
+    })
+    document.getElementById('lang-custom-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !isImeComposing(e)) document.getElementById('lang-custom-add-btn').click()
+    })
+
+    // ── Copyable inputs ──────────────────────────────────────────────────────
+    const inputs = Array.from(document.getElementsByClassName('copyable-input'))
+    inputs.forEach(element => {
+      element.addEventListener("click", async function () {
+        await copyText(element.value, element)
+        const origBg = element.style.backgroundColor
+        element.style.backgroundColor = 'rgb(34, 197, 94)'
+        setTimeout(() => { element.style.backgroundColor = origBg }, 200)
+      })
+    })
+    // 识别原文 drawer toggle is an actual control only on mobile. Disable it on
+    // desktop so the pointer and keyboard behavior match the static heading.
+    const flowPanel = document.getElementById('flow-panel')
+    const flowToggle = document.getElementById('flow-toggle')
+    if (flowPanel && flowToggle) {
+      const flowDrawerQuery = window.matchMedia('(max-width: 767px)')
+      const syncFlowToggle = function () {
+        const isMobile = flowDrawerQuery.matches
+        flowToggle.disabled = !isMobile
+        if (!isMobile) flowPanel.classList.remove('flow-open')
+        flowToggle.setAttribute('aria-expanded', isMobile && flowPanel.classList.contains('flow-open') ? 'true' : 'false')
+      }
+      flowToggle.addEventListener('click', function () {
+        const isOpen = flowPanel.classList.toggle('flow-open')
+        flowToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+      })
+      flowDrawerQuery.addEventListener('change', syncFlowToggle)
+      syncFlowToggle()
+    }
+
+    // Mobile header toolbar toggle (no-op on desktop since the toolbar is
+    // always visible there).
+    const headerEl = document.querySelector('header')
+    const headerToggle = document.getElementById('header-toggle')
+    if (headerEl && headerToggle) {
+      headerToggle.addEventListener('click', function () {
+        const isOpen = headerEl.classList.toggle('header-open')
+        headerToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+      })
+    }
+
+    if (micBtn) {
+      micBtn.addEventListener('click', () => { toggleCaptureSource('mic') })
+    }
+
+    if (micMobileBtn) {
+      micMobileBtn.addEventListener('click', () => { toggleCaptureSource('mic') })
+    }
+
+    if (tabBtn) {
+      if (typeof tabAudioSupported !== 'undefined' && tabAudioSupported) {
+        tabBtn.style.display = ''
+      }
+      tabBtn.addEventListener('click', () => { toggleCaptureSource('tab') })
+    }
+  })
+</script>
+<script src="/static/er/realtime.js?v={{ timestamp }}"></script>
+<script>
+    // 识别原文 panel - shows corrected transcriptions in real-time
+    ; (function () {
+      const MAX_FLOW_ITEMS = 150
+      // While the reader is scrolled up the oldest rows are kept up to this cap:
+      // trimming them from under a reader at the top would move the text being read.
+      // The extra rows go once following resumes.
+      const MAX_FLOW_ITEMS_PAUSED = 1000
+      const flowContent = document.getElementById('flow-content')
+      const flowCountEl = document.getElementById('flow-count')
+      const flowEditModal = document.getElementById('flow-edit-modal')
+      const flowEditForm = document.getElementById('flow-edit-form')
+      const flowEditText = document.getElementById('flow-edit-text')
+      const flowEditStatus = document.getElementById('flow-edit-status')
+      const flowEditSubmit = document.getElementById('flow-edit-submit')
+      const flowEditSubmitLabel = document.getElementById('flow-edit-submit-label')
+      const flowEditSpinner = document.getElementById('flow-edit-spinner')
+      const flowEditCancel = document.getElementById('flow-edit-cancel')
+      const flowEditClose = document.getElementById('flow-edit-close')
+      const flowEditRetranslateAll = document.getElementById('flow-edit-retranslate-all')
+      const flowEditRetranslateLabel = document.getElementById('flow-edit-retranslate-label')
+      const flowEditRetranslateSpinner = document.getElementById('flow-edit-retranslate-spinner')
+      const flowEditDelete = document.getElementById('flow-edit-delete')
+      const flowEditDeleteLabel = document.getElementById('flow-edit-delete-label')
+      const flowEditDeleteSpinner = document.getElementById('flow-edit-delete-spinner')
+      const flowEditActive = document.getElementById('flow-edit-active')
+      const flowEditOther = document.getElementById('flow-edit-other')
+      const flowEditOtherWrap = document.getElementById('flow-edit-other-wrap')
+      const flowEditTranscriptWrap = document.getElementById('flow-edit-transcript-wrap')
+      const flowEditTranscript = document.getElementById('flow-edit-transcript')
+      const flowEditUseTranscript = document.getElementById('flow-edit-use-transcript')
+      const committedRows = new Map()
+      let latestCommittedStartTime = -Infinity
+      let partialEl = null
+      // Children of partialEl, kept as refs so an update writes textContent only.
+      // Rebuilding the row with innerHTML on every partial (several times a
+      // second) re-created the spinner element and fired the Tailwind browser
+      // build's MutationObserver each time - a new class candidate there costs a
+      // full in-browser stylesheet recompile, which is what froze the panel.
+      let partialTextEl = null
+      let partialLatencyEl = null
+      let segmentCount = 0
+      // end_time of the partial currently on screen, so a translated partial that
+      // lands after newer flow-only ones can't drag the line back to older text.
+      let partialEndTime = 0
+      let editingStartTime = null
+      let editPending = false // false, 'save', 'retranslate' or 'delete'
+      // Values the open editor started from; a field equal to its entry is unedited.
+      let editOriginal = null
+      let editGeneration = 0 // bumped on every open/close; drops stale translation replies
+      let languageFieldCount = 0
+      const languageRetranslatesPending = new Set()
+      let awaitingJoinSnapshot = true
+      const liveSegmentsSinceConnect = new Set()
+
+      function updateCount() {
+        if (!flowCountEl) return
+        flowCountEl.textContent = editPending === 'save'
+          ? '正在保存…'
+          : editPending === 'delete'
+            ? '正在删除…'
+            : editPending
+              ? '正在重译…'
+              : `${segmentCount} 条字幕`
+      }
+
+      // ── Scroll lock ────────────────────────────────────────────────────────
+      // The flow follows the newest line until the operator scrolls up; then it
+      // keeps the row being read in place while old rows are trimmed above it or a
+      // backfilled commit is inserted, and offers "最新". Only user-initiated
+      // scrolls flip the follow flag: programmatic ones fire scroll events too
+      // (same rule as the viewer cards in rt.html).
+      const jumpLatestBtn = document.getElementById('flow-jump-latest')
+      let following = true
+      let lastUserScrollAt = 0
+      // { row, offset }: the row kept in place while not following, and its offset
+      // from the scroller's top. Kept across updates because scrollTop is whole
+      // pixels: re-measuring after every restore would let the rounding drift
+      // commit after commit. Any user scroll input picks a new one.
+      let pinnedAnchor = null
+
+      function setFollowing(value) {
+        const resumed = value && !following
+        following = value
+        jumpLatestBtn.style.display = value ? 'none' : ''
+        if (resumed) {
+          trimFlow()
+          scrollToBottom()
+        }
+      }
+
+      // Remove the oldest rows to keep the DOM bounded. The partial is always the
+      // last row, so anything evicted is a committed row the Map still holds.
+      function trimFlow() {
+        const limit = following ? MAX_FLOW_ITEMS : MAX_FLOW_ITEMS_PAUSED
+        while (flowContent.children.length > limit) {
+          const oldest = flowContent.firstElementChild
+          if (oldest?.dataset.startTime) committedRows.delete(segmentKey(oldest.dataset.startTime))
+          oldest?.remove()
+        }
+      }
+
+      function scrollToBottom() {
+        flowContent.scrollTop = flowContent.scrollHeight
+      }
+
+      // The first row visible at the top of the scroller and its offset from it.
+      function visibleAnchor() {
+        const top = flowContent.getBoundingClientRect().top
+        for (const row of flowContent.querySelectorAll('[data-start-time]')) {
+          const rect = row.getBoundingClientRect()
+          if (rect.bottom > top) return { row, offset: rect.top - top }
+        }
+        return null
+      }
+
+      // Call before changing the rows and hand the result to restoreScroll after.
+      function captureScroll() {
+        if (following) return null
+        const fallback = visibleAnchor()
+        if (!pinnedAnchor) pinnedAnchor = fallback
+        return fallback
+      }
+
+      function restoreScroll(fallback) {
+        if (following) {
+          pinnedAnchor = null
+          scrollToBottom()
+          return
+        }
+        if (!pinnedAnchor?.row.isConnected) pinnedAnchor = fallback
+        if (!pinnedAnchor?.row.isConnected) return
+        flowContent.scrollTop += pinnedAnchor.row.getBoundingClientRect().top
+          - flowContent.getBoundingClientRect().top - pinnedAnchor.offset
+      }
+
+      function markUserScroll() {
+        lastUserScrollAt = Date.now()
+        pinnedAnchor = null
+      }
+      flowContent.addEventListener('wheel', markUserScroll, { passive: true })
+      flowContent.addEventListener('touchstart', markUserScroll, { passive: true })
+      flowContent.addEventListener('pointerdown', markUserScroll)
+      flowContent.addEventListener('keydown', markUserScroll)
+      flowContent.addEventListener('scroll', function () {
+        if (Date.now() - lastUserScrollAt >= 1000) return
+        setFollowing(flowContent.scrollTop + flowContent.clientHeight >= flowContent.scrollHeight - 32)
+      })
+      jumpLatestBtn.addEventListener('click', function () {
+        setFollowing(true)
+      })
+
+      // ── Force commit ───────────────────────────────────────────────────────
+      // The sentence being recognized ends where the operator pressed instead of
+      // at the next pause. Its commit arrives as a normal transcription_update
+      // (within the server's 1.5 s provider wait) and clears the partial; the
+      // button stays busy until then, or a few seconds when the server had
+      // nothing open.
+      const COMMIT_PENDING_MS = 3000
+      const forceCommitBtn = document.getElementById('flow-force-commit')
+      const forceCommitIcon = document.getElementById('flow-force-commit-icon')
+      const forceCommitSpinner = document.getElementById('flow-force-commit-spinner')
+      const forceCommitLabel = document.getElementById('flow-force-commit-label')
+      let micOn = false
+      let commitPending = false
+      let commitTimer = null
+
+      function renderForceCommit() {
+        if (!forceCommitBtn) return
+        forceCommitBtn.disabled = !micOn || !partialEl || commitPending || !socket.connected
+        forceCommitBtn.setAttribute('aria-busy', commitPending ? 'true' : 'false')
+        forceCommitBtn.title = !socket.connected
+          ? '正在重新连接服务器'
+          : micOn
+            ? '立即提交并翻译当前识别的句子，无需等待停顿'
+            : '开启麦克风后可用'
+        forceCommitIcon.classList.toggle('hidden', commitPending)
+        forceCommitSpinner.classList.toggle('hidden', !commitPending)
+        forceCommitLabel.textContent = commitPending ? '正在提交…' : '立即提交当前句'
+      }
+
+      function clearCommitPending() {
+        clearTimeout(commitTimer)
+        commitTimer = null
+        commitPending = false
+        renderForceCommit()
+      }
+
+      onFlowMicStateChange = function (state) {
+        micOn = state === 'on'
+        renderForceCommit()
+      }
+      // A press queued while disconnected would cut whatever sentence is open on
+      // reconnect, so it is not sent at all then.
+      socket.on('connect', renderForceCommit)
+      socket.on('disconnect', renderForceCommit)
+
+      forceCommitBtn?.addEventListener('click', function () {
+        if (forceCommitBtn.disabled || !socket.connected) return
+        commitPending = true
+        socket.emit('force_commit', { session_id: sessionId })
+        commitTimer = setTimeout(clearCommitPending, COMMIT_PENDING_MS)
+        renderForceCommit()
+      })
+
+      // ── 识别原文 rule from the live partial ────────────────────────────────────
+      // A partial is replaced by the next STT update about once a second, so it is
+      // corrected with a flow (source) dictionary rule instead, which applies to
+      // every later partial and commit. The editor works on a frozen copy of the
+      // raw STT text so the selection survives new partials.
+      const flowRuleModal = document.getElementById('flow-rule-modal')
+      const flowRuleForm = document.getElementById('flow-rule-form')
+      const flowRuleSnapshot = document.getElementById('flow-rule-snapshot')
+      const flowRuleFrom = document.getElementById('flow-rule-from')
+      const flowRuleTo = document.getElementById('flow-rule-to')
+      const flowRuleHint = document.getElementById('flow-rule-hint')
+      const flowRuleSubmit = document.getElementById('flow-rule-submit')
+
+      function updateFlowRuleHint() {
+        const from = flowRuleFrom.value.trim()
+        const existing = from && findTextRule(from, 'flow')
+        const problem = textRuleProblem(from, flowRuleTo.value, 'flow')
+        flowRuleSubmit.disabled = !from || !!problem
+        flowRuleHint.textContent = problem
+          || ([...from].length === 1
+            ? '当前规则只有一个字，也会替换其他句子中的该字。'
+            : existing
+              ? `已存在此文字的规则（→ ${existing.to}），添加后将更新。`
+              : '')
+      }
+
+      function openFlowRuleEditor(src) {
+        flowRuleSnapshot.value = src
+        flowRuleFrom.value = ''
+        flowRuleTo.value = ''
+        updateFlowRuleHint()
+        flowRuleModal.classList.remove('hidden')
+        setTimeout(() => flowRuleSnapshot.focus(), 0)
+      }
+
+      function closeFlowRuleEditor() {
+        flowRuleModal.classList.add('hidden')
+      }
+
+      // Selecting the misheard words fills both fields with them (or the existing
+      // rule's replacement). Returns whether anything is selected.
+      function takeSnapshotSelection() {
+        const { selectionStart, selectionEnd, value } = flowRuleSnapshot
+        const from = value.slice(selectionStart, selectionEnd).trim()
+        if (!from) return false
+        if (flowRuleFrom.value !== from) {
+          flowRuleFrom.value = from
+          flowRuleTo.value = findTextRule(from, 'flow')?.to ?? from
+          updateFlowRuleHint()
+        }
+        return true
+      }
+      // `select` does not fire for every keyboard selection change, hence keyup.
+      flowRuleSnapshot.addEventListener('select', takeSnapshotSelection)
+      flowRuleSnapshot.addEventListener('keyup', takeSnapshotSelection)
+      // A pointer selection then moves on to the replacement; a keyboard one keeps
+      // its focus so it can still be extended.
+      flowRuleSnapshot.addEventListener('pointerup', function () {
+        setTimeout(function () {
+          if (!takeSnapshotSelection()) return
+          flowRuleTo.focus()
+          flowRuleTo.select()
+        }, 0)
+      })
+      flowRuleFrom.addEventListener('input', updateFlowRuleHint)
+      flowRuleTo.addEventListener('input', updateFlowRuleHint)
+      flowRuleForm.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault()
+      })
+      flowRuleForm.addEventListener('submit', function (event) {
+        event.preventDefault()
+        if (addTextRule(flowRuleFrom.value, flowRuleTo.value, 'flow')) closeFlowRuleEditor()
+        else updateFlowRuleHint()
+      })
+      flowRuleModal.querySelectorAll('[data-flow-rule-close]').forEach(function (button) {
+        button.addEventListener('click', closeFlowRuleEditor)
+      })
+      flowRuleModal.addEventListener('mousedown', function (event) {
+        if (event.target === flowRuleModal) closeFlowRuleEditor()
+      })
+
+      // Latency from the server-stamped end_time to now, corrected for client clock skew.
+      function segmentLatency(segment) {
+        return ((Date.now() + (window.serverClockOffsetMs || 0)) / 1000) - segment.end_time
+      }
+
+      // Apply the flow-target text dictionary to source text at render time.
+      // Mirrors the server's apply_text_dictionary (longest `from` first) so the
+      // panel shows the same result the server would produce, and re-runs after a
+      // rule changes. Lines keep their original source in data-src, so re-applying
+      // always starts from the raw text - no compounding on repeated runs.
+      function applyFlowDict(text) {
+        if (!text) return text
+        const rules = textDictionary
+          .filter(r => (r.target || 'flow') === 'flow' && r.from)
+          .sort((a, b) => b.from.length - a.from.length)
+        for (const r of rules) text = text.split(r.from).join(r.to)
+        return text
+      }
+
+      // Re-render every on-screen flow line (committed + partial) from its stored
+      // source through the current dictionary. Exposed to the outer scope.
+      reapplyFlowDict = function () {
+        flowContent.querySelectorAll('[data-src]').forEach(function (el) {
+          const span = el.querySelector('.flex-1')
+          if (span) span.textContent = applyFlowDict(el.dataset.src)
+        })
+        // The rules (or whether they have loaded) changed under an open editor.
+        if (!flowRuleModal.classList.contains('hidden')) updateFlowRuleHint()
+      }
+
+      function segmentKey(startTime) {
+        const numeric = Number(startTime)
+        return Number.isFinite(numeric) ? String(numeric) : String(startTime)
+      }
+
+      function replaceCommitted(segment) {
+        if (!segment) return false
+        const row = committedRows.get(segmentKey(segment.start_time))
+        const src = segment.result?.corrected || segment.text || ''
+        if (!row || !src) return false
+        const anchor = captureScroll()
+        row.dataset.src = src
+        row.dataset.transcript = segment.text || ''
+        row._translated = segment.result?.translated || {}
+        const textEl = row.querySelector('.flex-1')
+        if (textEl) textEl.textContent = applyFlowDict(src)
+        restoreScroll(anchor)
+        return true
+      }
+
+      // Drop a deleted line; an editor open on it closes since there is nothing left to edit.
+      function removeCommitted(startTime) {
+        const key = segmentKey(startTime)
+        const row = committedRows.get(key)
+        if (row) {
+          const anchor = captureScroll()
+          row.remove()
+          committedRows.delete(key)
+          segmentCount = Math.max(0, segmentCount - 1)
+          updateCount()
+          restoreScroll(anchor)
+        }
+        if (isEditorOpenOn(startTime) && !editPending) closeFlowEditor()
+      }
+
+      // `fresh` marks a segment that arrived as its own live event. A segment
+      // backfilled when the panel joins may be minutes old, so rendering latency
+      // for that snapshot would produce a meaningless number.
+      function appendCommitted(segment, fresh) {
+        const src = segment.result?.corrected || segment.text || ''
+        if (!src) return
+        const anchor = captureScroll()
+        // A join snapshot can arrive after a newer live partial. Keep that partial
+        // and insert the older committed row immediately before it.
+        const partialStartsAfter = partialEl && !fresh
+          && Number(partialEl.dataset.startTime) > Number(segment.start_time)
+        if (partialEl && !partialStartsAfter) removePartial()
+        const row = document.createElement('button')
+        row.type = 'button'
+        row.className = 'flow-item group flex w-full items-start justify-between rounded-md px-[0.45rem] py-[0.32rem] text-left text-[#cbd6e4] transition-colors hover:bg-[#1d2938] hover:text-[#edf3fa] focus-visible:bg-[#1d2938] active:bg-[#273548]'
+        row.dataset.startTime = String(segment.start_time)
+        row.dataset.src = src
+        row.dataset.transcript = segment.text || ''
+        row._translated = segment.result?.translated || {}
+
+        const latencyHtml = fresh
+          ? `<span class="text-[10px] text-gray-600 ml-2 tabular-nums">${segmentLatency(segment).toFixed(2)}s</span>`
+          : ''
+        row.innerHTML = `<span class="flex-1">${escapeHtml(applyFlowDict(src))}</span>${latencyHtml}`
+
+        if (partialStartsAfter) flowContent.insertBefore(row, partialEl)
+        else flowContent.appendChild(row)
+        committedRows.set(segmentKey(segment.start_time), row)
+        segmentCount++
+        trimFlow()
+        updateCount()
+        restoreScroll(anchor)
+      }
+
+      function removePartial() {
+        if (partialEl) { partialEl.remove(); partialEl = null; partialTextEl = null; partialLatencyEl = null }
+        partialEndTime = 0
+        clearCommitPending()
+      }
+
+      function updatePartial(segment) {
+        if (!segment) {
+          removePartial()
+          return
+        }
+        // A translated partial is emitted after its LLM round trip, so it can land
+        // behind flow-only partials that already carry newer source text. Keeping
+        // the newest end_time stops the line from rewinding - and stops the latency
+        // readout from flipping between the stale and the fresh one.
+        if (segment.end_time < partialEndTime) return
+        // Partials always render raw `text`: flow-only ones have no `corrected`, so
+        // mixing the two would swap the wording back and forth mid-segment. The
+        // corrected wording lands once, on commit.
+        const src = segment.text || ''
+        if (!src) {
+          removePartial()
+          return
+        }
+        const anchor = captureScroll()
+        partialEndTime = segment.end_time
+        if (!partialEl) {
+          // A button: clicking the line opens the flow rule editor on its text.
+          partialEl = document.createElement('button')
+          partialEl.type = 'button'
+          partialEl.title = '从此句添加原文替换规则'
+          partialEl.className = 'flow-item-partial flex w-full items-start justify-between rounded-md px-[0.4rem] py-[0.2rem] text-left italic text-[#78869a] transition-colors hover:bg-[#1d2938] focus-visible:bg-[#1d2938]'
+          partialEl.innerHTML = `<span class="flex-1"></span><iconify-icon icon="ph:spinner-gap" class="animate-spin text-gray-600 mt-0.5 ml-1" width="10"></iconify-icon><span class="text-[10px] text-gray-700 ml-1 tabular-nums"></span>`
+          partialTextEl = partialEl.querySelector('.flex-1')
+          partialLatencyEl = partialEl.lastElementChild
+          flowContent.appendChild(partialEl)
+          renderForceCommit()
+        }
+        partialEl.dataset.src = src
+        partialEl.dataset.startTime = segment.start_time
+        const latency = segmentLatency(segment)
+        partialTextEl.textContent = applyFlowDict(src)
+        partialLatencyEl.textContent = latency.toFixed(2) + 's'
+        restoreScroll(anchor)
+      }
+
+      function renderCommitted(segment, fresh) {
+        if (!segment) return
+        const key = segmentKey(segment.start_time)
+        if (committedRows.has(key)) return
+        const startTime = Number(segment.start_time)
+        if (!fresh && Number.isFinite(startTime) && startTime < latestCommittedStartTime) return
+        if (Number.isFinite(startTime)) {
+          latestCommittedStartTime = Math.max(latestCommittedStartTime, startTime)
+        }
+        appendCommitted(segment, fresh)
+      }
+
+      function languageFields() {
+        return [...flowEditForm.querySelectorAll('textarea.flow-edit-lang')]
+      }
+
+      // Only what differs from the values the editor opened with is sent, so a
+      // field nobody touched never overwrites a concurrent revision of it.
+      function draftChanges() {
+        const changes = {}
+        if (!editOriginal) return changes
+        const source = flowEditText.value.trim()
+        if (source !== editOriginal.corrected.trim()) changes.corrected = source
+        const translated = {}
+        for (const field of languageFields()) {
+          const lang = field.dataset.lang
+          if (field.value !== (editOriginal.translated[lang] || '')) translated[lang] = field.value
+        }
+        if (Object.keys(translated).length) changes.translated = translated
+        return changes
+      }
+
+      function updateSaveState() {
+        flowEditSubmit.disabled = !!editPending || languageRetranslatesPending.size > 0
+          || !Object.keys(draftChanges()).length
+      }
+
+      // `pending` is false or the action in flight: 'save', 'retranslate' or 'delete'.
+      function setEditPending(pending) {
+        editPending = pending
+        flowEditModal.dataset.modalPending = pending ? 'true' : 'false'
+        flowEditForm.setAttribute('aria-busy', pending ? 'true' : 'false')
+        for (const control of [flowEditText, flowEditUseTranscript, flowEditRetranslateAll, flowEditDelete, flowEditCancel, flowEditClose, ...languageFields()]) {
+          control.disabled = !!pending
+        }
+        for (const button of flowEditForm.querySelectorAll('.flow-edit-lang-retranslate')) {
+          button.disabled = !!pending || languageRetranslatesPending.has(button.dataset.lang)
+        }
+        flowEditSpinner.classList.toggle('hidden', pending !== 'save')
+        flowEditSubmitLabel.textContent = pending === 'save' ? '正在保存…' : '保存'
+        flowEditRetranslateSpinner.classList.toggle('hidden', pending !== 'retranslate')
+        flowEditRetranslateLabel.textContent = pending === 'retranslate' ? '正在重译…' : '全部重译'
+        flowEditDeleteSpinner.classList.toggle('hidden', pending !== 'delete')
+        flowEditDeleteLabel.textContent = pending === 'delete' ? '正在删除…' : '删除'
+        if (pending) flowEditStatus.textContent = { save: '正在保存…', retranslate: '正在重译…', delete: '正在删除…' }[pending]
+        updateSaveState()
+        updateCount()
+      }
+
+      function addLanguageField(lang, value) {
+        const n = ++languageFieldCount
+        const wrap = document.createElement('div')
+        wrap.className = 'flex flex-col gap-1'
+        wrap.innerHTML = `
+          <div class="flex items-center gap-2">
+            <label for="flow-edit-lang-${n}" class="flex-1 truncate text-xs font-semibold text-[#d7e1ed]"></label>
+            <button type="button" class="flow-edit-lang-retranslate inline-flex min-h-6 items-center gap-1 rounded border border-[#3b4a5d] px-2 text-[11px] font-semibold text-[#d7e1ed] transition-colors hover:border-blue-500 hover:bg-[#273548] hover:text-white disabled:cursor-wait disabled:opacity-50" title="重新翻译此语言" aria-label="重新翻译此语言">
+              <iconify-icon icon="ph:arrows-clockwise" width="12" height="12"></iconify-icon>
+              <span class="flow-edit-lang-retranslate-label">重新翻译</span>
+            </button>
+          </div>
+          <textarea id="flow-edit-lang-${n}" rows="2" maxlength="5000" class="flow-edit-lang panel-input w-full flex-none resize-y leading-relaxed disabled:cursor-wait disabled:opacity-60"></textarea>`
+        const label = langLabel(lang)
+        wrap.querySelector('label').textContent = label === lang ? lang : `${label} (${lang})`
+        const field = wrap.querySelector('textarea')
+        field.dataset.lang = lang
+        field.value = value
+        const button = wrap.querySelector('button')
+        button.dataset.lang = lang
+        // The `source` key is the corrected line itself in a room without targets.
+        if (lang === 'source') button.classList.add('hidden')
+        else button.addEventListener('click', () => retranslateLanguage(field, button))
+        const active = selectedLanguages.includes(lang)
+        ;(active ? flowEditActive : flowEditOther).appendChild(wrap)
+        if (!active) flowEditOtherWrap.classList.remove('hidden')
+        return field
+      }
+
+      // Fill the editor from a stored segment: the active languages in panel
+      // order, then any other stored translation.
+      function fillEditor(src, translated, transcript) {
+        const displayed = applyFlowDict(src)
+        editOriginal = { corrected: displayed, translated: { ...translated } }
+        flowEditText.value = displayed
+        showTranscript(src, transcript)
+        flowEditActive.replaceChildren()
+        flowEditOther.replaceChildren()
+        flowEditOtherWrap.classList.add('hidden')
+        for (const lang of selectedLanguages) addLanguageField(lang, translated[lang] || '')
+        for (const [lang, text] of Object.entries(translated)) {
+          if (!selectedLanguages.includes(lang)) addLanguageField(lang, text || '')
+        }
+        updateSaveState()
+      }
+
+      // The raw transcript shows, flow dictionary applied like the source field,
+      // only when the corrector changed it.
+      function showTranscript(src, transcript) {
+        const shown = !!transcript && transcript !== src
+        flowEditTranscript.textContent = shown ? applyFlowDict(transcript) : ''
+        flowEditTranscriptWrap.classList.toggle('hidden', !shown)
+      }
+
+      function isEditorOpenOn(startTime) {
+        return editOriginal !== null && segmentKey(startTime) === segmentKey(editingStartTime)
+      }
+
+      // A revision pushed while the editor is open (another tab, or our own
+      // save) refreshes the fields still showing their opening value; fields
+      // the operator changed are left alone.
+      function refreshOpenEditor(segment) {
+        if (!isEditorOpenOn(segment.start_time)) return
+        const src = segment.result?.corrected || segment.text || ''
+        if (src) {
+          const displayed = applyFlowDict(src)
+          if (flowEditText.value === editOriginal.corrected) flowEditText.value = displayed
+          editOriginal.corrected = displayed
+          showTranscript(src, segment.text || '')
+        }
+        const translated = segment.result?.translated || {}
+        const fields = new Map(languageFields().map(field => [field.dataset.lang, field]))
+        for (const [lang, text] of Object.entries(translated)) {
+          const field = fields.get(lang) || addLanguageField(lang, '')
+          if (field.value === (editOriginal.translated[lang] || '')) field.value = text || ''
+          editOriginal.translated[lang] = text || ''
+        }
+        updateSaveState()
+      }
+
+      function openFlowEditor(row) {
+        if (editPending) return
+        const startTime = Number(row.dataset.startTime)
+        if (!Number.isFinite(startTime)) return
+        editingStartTime = startTime
+        editGeneration++
+        languageRetranslatesPending.clear()
+        fillEditor(row.dataset.src || '', row._translated || {}, row.dataset.transcript || '')
+        flowEditStatus.textContent = ''
+        flowEditModal.classList.remove('hidden')
+        setTimeout(() => {
+          flowEditText.focus()
+          flowEditText.select()
+        }, 0)
+      }
+
+      function closeFlowEditor() {
+        if (editPending) return
+        flowEditModal.classList.add('hidden')
+        flowEditStatus.textContent = ''
+        editingStartTime = null
+        editOriginal = null
+        editGeneration++
+        languageRetranslatesPending.clear()
+      }
+
+      async function postSegmentJson(path, method, body) {
+        const response = await fetch(`/api/session/${encodeURIComponent(sessionId)}/segments/${path}`, {
+          method,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(erMessage(payload.detail) || `请求失败（${response.status}）`)
+        return payload
+      }
+
+      function requireSource() {
+        const source = flowEditText.value.trim()
+        if (!source) {
+          flowEditStatus.textContent = '原文 is required'
+          flowEditText.focus()
+        }
+        return source
+      }
+
+      async function retranslateAll() {
+        if (editPending || editingStartTime === null || languageRetranslatesPending.size) return
+        const corrected = requireSource()
+        if (!corrected) return
+        if (draftChanges().translated && !confirm('放弃已编辑的译文并全部重新翻译？')) return
+        const startTime = editingStartTime
+        setEditPending('retranslate')
+        try {
+          const payload = await postSegmentJson('retranslate', 'POST', { start_time: startTime, corrected })
+          if (!payload.segment) throw new Error('重新翻译未返回字幕。')
+          replaceCommitted(payload.segment)
+          setEditPending(false)
+          fillEditor(payload.segment.result?.corrected || payload.segment.text || '', payload.segment.result?.translated || {}, payload.segment.text || '')
+          flowEditStatus.textContent = '已重新翻译'
+        } catch (error) {
+          setEditPending(false)
+          flowEditStatus.textContent = error.message || '重新翻译失败。'
+        }
+      }
+
+      // Fills one field with a fresh translation of the current source; nothing is
+      // stored until 保存.
+      async function retranslateLanguage(field, button) {
+        const lang = field.dataset.lang
+        if (editPending || editingStartTime === null || languageRetranslatesPending.has(lang)) return
+        const source = requireSource()
+        if (!source) return
+        if (field.value !== (editOriginal.translated[lang] || '') && !confirm('用新译文替换当前编辑内容？')) return
+        const generation = editGeneration
+        const startTime = editingStartTime
+        languageRetranslatesPending.add(lang)
+        button.disabled = true
+        const btnLabel = button.querySelector('.flow-edit-lang-retranslate-label')
+        const btnIcon = button.querySelector('iconify-icon')
+        if (btnLabel) btnLabel.textContent = '正在重译…'
+        if (btnIcon) btnIcon.classList.add('animate-spin')
+        updateSaveState()
+        flowEditStatus.textContent = `正在翻译 ${lang}…`
+        try {
+          const payload = await postSegmentJson('retranslate-language', 'POST', { start_time: startTime, language: lang, corrected: source })
+          // Stale: the editor was reopened/closed or the source changed meanwhile.
+          if (generation !== editGeneration || flowEditText.value.trim() !== source) return
+          field.value = payload.translation || ''
+          flowEditStatus.textContent = ''
+        } catch (error) {
+          if (generation === editGeneration) flowEditStatus.textContent = error.message || '翻译失败。'
+        } finally {
+          if (btnLabel) btnLabel.textContent = '重新翻译'
+          if (btnIcon) btnIcon.classList.remove('animate-spin')
+          if (generation === editGeneration) {
+            languageRetranslatesPending.delete(lang)
+            button.disabled = !!editPending
+            updateSaveState()
+          }
+        }
+      }
+
+      async function deleteSegment() {
+        if (editPending || editingStartTime === null) return
+        if (!confirm('为所有人删除此句？此操作无法撤销。')) return
+        const startTime = editingStartTime
+        setEditPending('delete')
+        try {
+          await postSegmentJson('live', 'DELETE', { start_time: startTime })
+          setEditPending(false)
+          removeCommitted(startTime)
+        } catch (error) {
+          setEditPending(false)
+          flowEditStatus.textContent = error.message || '删除失败。'
+        }
+      }
+
+      flowContent.addEventListener('click', function (event) {
+        const row = event.target.closest('button.flow-item, button.flow-item-partial')
+        if (!row || !flowContent.contains(row)) return
+        if (row === partialEl) openFlowRuleEditor(row.dataset.src || '')
+        else openFlowEditor(row)
+      })
+      flowEditCancel.addEventListener('click', closeFlowEditor)
+      flowEditClose.addEventListener('click', closeFlowEditor)
+      flowEditRetranslateAll.addEventListener('click', retranslateAll)
+      flowEditDelete.addEventListener('click', deleteSegment)
+      flowEditUseTranscript.addEventListener('click', function () {
+        flowEditText.value = flowEditTranscript.textContent
+        updateSaveState()
+        flowEditText.focus()
+      })
+      flowEditModal.addEventListener('mousedown', function (event) {
+        if (event.target === flowEditModal && !editPending) closeFlowEditor()
+      })
+      flowEditForm.addEventListener('input', updateSaveState)
+      // Enter in the source retranslates every language from it; Enter in a
+      // translation, or Ctrl/Cmd+Enter in any field, saves. Shift+Enter inserts a
+      // newline. Skip IME composition (keyCode 229 covers Safari) so confirming a
+      // CJK candidate never submits.
+      flowEditForm.addEventListener('keydown', function (event) {
+        if (!(event.target instanceof HTMLTextAreaElement)) return
+        if (event.key !== 'Enter' || isImeComposing(event) || event.altKey) return
+        if (event.shiftKey) return
+        event.preventDefault()
+        if (event.repeat) return
+        if (event.target === flowEditText && !event.ctrlKey && !event.metaKey) retranslateAll()
+        else flowEditForm.requestSubmit()
+      })
+
+      flowEditForm.addEventListener('submit', async function (event) {
+        event.preventDefault()
+        if (editPending || editingStartTime === null || languageRetranslatesPending.size) return
+        if (!requireSource()) return
+        const changes = draftChanges()
+        if (!Object.keys(changes).length) return
+        const startTime = editingStartTime
+        setEditPending('save')
+        try {
+          const payload = await postSegmentJson('live', 'PUT', { start_time: startTime, ...changes })
+          if (!payload.segment) throw new Error('保存未返回字幕。')
+          replaceCommitted(payload.segment)
+          setEditPending(false)
+          closeFlowEditor()
+          committedRows.get(segmentKey(startTime))?.focus()
+        } catch (error) {
+          setEditPending(false)
+          flowEditStatus.textContent = error.message || '保存失败.'
+        }
+      })
+
+      socket.on('connect', function () {
+        awaitingJoinSnapshot = true
+        liveSegmentsSinceConnect.clear()
+      })
+
+      socket.on('transcription_update', function (data) {
+        if (data.partial) {
+          updatePartial(data)
+        } else {
+          if (awaitingJoinSnapshot) liveSegmentsSinceConnect.add(segmentKey(data.start_time))
+          updatePartial(null)
+          renderCommitted(data, true)
+        }
+      })
+
+      socket.on('segment_updated', function (data) {
+        if (!data || data.session_id !== sessionId || !data.segment) return
+        if (awaitingJoinSnapshot) {
+          liveSegmentsSinceConnect.add(segmentKey(data.segment.start_time))
+        }
+        replaceCommitted(data.segment)
+        refreshOpenEditor(data.segment)
+      })
+
+      socket.on('segment_deleted', function (data) {
+        if (!data || data.session_id !== sessionId) return
+        removeCommitted(data.start_time)
+      })
+
+      // Reconcile every visible row after a reconnect. Live events can arrive while
+      // the server is loading this snapshot, so never overwrite those newer values.
+      socket.on('joined_session', function (data) {
+        if (!data.authorized) return
+        const segments = Array.isArray(data.committed_segments) ? data.committed_segments : []
+        for (const segment of segments) {
+          if (liveSegmentsSinceConnect.has(segmentKey(segment.start_time))) continue
+          if (!replaceCommitted(segment)) renderCommitted(segment, false)
+        }
+        awaitingJoinSnapshot = false
+        liveSegmentsSinceConnect.clear()
+        // A limit change pushed while disconnected is missed, and the primary
+        // owner's panel doesn't poll; re-read it so the hint/locks converge.
+        applySettingsUpdate('language-limit')
+      })
+
+      socket.on('session_settings_updated', function (data) {
+        if (!data || data.session_id !== sessionId) return
+        applySettingsUpdate(data.kind)
+      })
+    })()
+</script>
+{% if is_realtime_enabled %}
+<script>
+  // Audio-usage display is updated from the heartbeat response (no separate poll needed).
+  function updateAudioUsageDisplay(data) {
+    const usageDisplay = document.getElementById('audio-usage-display')
+    if (!usageDisplay) return
+    if (!data.audio_bytes) {
+      usageDisplay.textContent = '音频： --'
+      return
+    }
+    const secs = data.audio_duration_secs
+    const m = Math.floor(secs / 60)
+    const s = Math.floor(secs % 60)
+    const duration = m + ':' + String(s).padStart(2, '0')
+    const bytes = data.audio_bytes
+    const size = bytes < 1024 ? bytes + ' B'
+      : bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KB'
+        : (bytes / (1024 * 1024)).toFixed(2) + ' MB'
+    usageDisplay.textContent = '音频： ' + duration + ' / ' + size
+  }
+</script>
+{% endif %}
+{% endblock %}
+
+{# Source link is already part of this page's own layout. #}
+{% block source_offer %}{% endblock %}

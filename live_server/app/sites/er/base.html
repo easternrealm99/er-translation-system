@@ -1,0 +1,76 @@
+{#
+  This file is part of g0v/OpenTransLive.
+  Copyright (c) 2025 Sean Gau <rrtw0627@gmail.com>
+  Licensed under the GNU AGPL v3.0
+  See LICENSE for details.
+-#}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@100..900&family=Noto+Sans+JP:wght@100..900&family=Noto+Sans+KR:wght@100..900&family=Noto+Sans+SC:wght@100..900&family=Noto+Sans+TC:wght@100..900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/iconify-icon@3.0.0/dist/iconify-icon.min.js"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Noto Sans SC", "Noto Sans", sans-serif;
+      /* CJK sans fallbacks before monospace so user text (keywords, glossary, rules) avoids MingLiU / MS Gothic. */
+      --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", monospace;
+    }
+
+    :root {
+      font-family: var(--font-sans);
+    }
+
+    :lang(zh-Hant), :lang(zh-TW), :lang(zh-HK),
+    [data-language^="zh-Hant"], [data-language^="zh-TW"],
+    [data-lang^="zh-Hant"], [data-lang^="zh-TW"] {
+      font-family: "Noto Sans TC", sans-serif;
+    }
+
+    :lang(zh-Hans), :lang(zh-CN),
+    [data-language^="zh-Hans"], [data-language^="zh-CN"],
+    [data-lang^="zh-Hans"], [data-lang^="zh-CN"] {
+      font-family: "Noto Sans SC", sans-serif;
+    }
+
+    :lang(ja), [data-language^="ja"], [data-lang^="ja"] {
+      font-family: "Noto Sans JP", sans-serif;
+    }
+
+    :root:lang(ja) {
+      --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", Meiryo, monospace;
+    }
+
+    :lang(ko), [data-language^="ko"], [data-lang^="ko"] {
+      font-family: "Noto Sans KR", sans-serif;
+    }
+
+    {% include "assets/style.css" %}
+  </style>
+
+  {% block head %} {% endblock %}
+<script src="/static/er/messages.js"></script>
+</head>
+
+<body>
+  {% block content %} {% endblock %} {% block scripts %} {% endblock %}
+
+  {# AGPL v3.0 section 13: users interacting with the server over a network must be
+     offered the corresponding source. Pages that already show a source link in their
+     own layout override this block with an empty one. #}
+  {% block source_offer %}
+  <a href="{{ source_code_url }}" target="_blank" rel="noopener"
+    class="fixed bottom-2 right-2 z-40 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] leading-none text-white/75 backdrop-blur-sm transition hover:text-white"
+    title="ER翻译系统基于 OpenTransLive，遵循 GNU AGPL v3.0 许可。查看源代码。">
+    <iconify-icon icon="ph:github-logo" width="11" height="11"></iconify-icon>AGPL · 源代码
+  </a>
+  {% endblock %}
+</body>
+
+</html>

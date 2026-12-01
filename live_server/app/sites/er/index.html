@@ -1,0 +1,23 @@
+{#
+  ER翻译系统, based on g0v/OpenTransLive.
+  Original copyright (c) 2025 Sean Gau <rrtw0627@gmail.com>.
+  Licensed under GNU AGPL v3.0. See LICENSE for details.
+#}
+{% extends "base.html" %}
+{% block title %}ER翻译系统{% endblock %}
+{% block content %}
+<main class="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center px-6">
+  <div class="w-full max-w-2xl py-16">
+    <p class="text-sm text-indigo-300 mb-4">Eastern Realm · 现场字幕</p>
+    <h1 class="text-4xl sm:text-5xl font-bold tracking-tight mb-6">ER翻译系统</h1>
+    <p class="text-lg text-gray-300 leading-relaxed mb-8">实时识别讲话，同步显示中文、日文和英文字幕。</p>
+    <a href="{{ '/user-dashboard' if email else '/login' }}" class="inline-flex rounded-lg bg-indigo-600 hover:bg-indigo-500 px-6 py-3 font-semibold">{{ '进入我的场次' if email else '登录并开始' }}</a>
+    <ol class="mt-10 space-y-3 text-gray-400 leading-relaxed">
+      <li>1. 新建场次，打开控制台。</li>
+      <li>2. 选择演讲语言、翻译语言和麦克风。</li>
+      <li>3. 开启麦克风，在字幕页面查看结果。</li>
+    </ol>
+    <p class="mt-12 text-xs text-gray-500">基于 <a class="underline" href="https://github.com/g0v/OpenTransLive">g0v/OpenTransLive</a> · GNU AGPL v3.0</p>
+  </div>
+</main>
+{% endblock %}
