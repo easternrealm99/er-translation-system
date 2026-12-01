@@ -1,0 +1,22 @@
+# ER翻译系统：叠加在上游 app/secret/models.example.toml 之上的模型与提示词设置。
+# 不直接改上游示例文件；运行 scripts/build_er_models.py 生成 app/secret/models.toml
+# （该文件被 git 忽略）。改完本文件后重新生成，并重启 backend 容器。
+#
+# 2026-12-02 实测（同一批中日英句子，每句校正 + 两路翻译）：
+#   gemini-3.5-flash-lite  约 1.6–2.0 秒；文言书き下し常留中文原句，偶有误加信息
+#   gemini-3.5-flash       约 2.5–3.6 秒；书き下し规范，译文更准确
+#   gemini-3.8-flash       约 5–21 秒；太慢，不适合现场
+
+# 定稿（会写入数据库、上大屏的最终字幕）改用 flash；
+# 说话过程中的临时译文仍走 lite，保证先出字。
+[providers.gemini.commit]
+model = "gemini-3.5-flash"
+reasoning_effort = "low"
+
+[language_guidance]
+"ja-JP" = """
+Write natural modern Japanese for live subtitles. Never add furigana or readings in parentheses.
+Never leave a Chinese sentence untranslated: render classical Chinese quotations as standard \
+書き下し文 (without readings) and everything else as ordinary Japanese."""
+"zh-Hans-CN" = """
+Use Mainland Simplified Chinese. Keep quotations of classical Chinese texts in their original wording."""

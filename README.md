@@ -37,6 +37,19 @@ ER 部署设 `AUTO_KEYWORDS_DEFAULT=false`，新场次默认关闭 AI 自动关�
 
 活动前在控制台“关键词”里手工添加并钉选人名、作品名和专业术语（逗号分隔），钉选词会同时传给语音识别。三语固定译法用“术语”导入 JSON，格式如 `[{"zh-Hans-CN":"阴阳五行","ja-JP":"陰陽五行","en-US":"Yin-Yang and the Five Elements"}]`。
 
+## 定稿模型与译文提示
+
+模型和提示词的 ER 设置放在 `live_server/er/models.override.toml`，上游 `models.example.toml` 不改。修改后在 `live_server/` 执行：
+
+```sh
+python3 scripts/build_er_models.py
+docker restart opentranslive-app
+```
+
+生成的 `app/secret/models.toml` 被 git 忽略。当前设置：说话过程中的临时译文用 `gemini-3.5-flash-lite` 先出字，定稿的校正与翻译用 `gemini-3.5-flash`；日文译文不加注音，文言引文用书き下し文。2026-12-02 同一批句子实测：定稿每句约 2.5–3.6 秒，lite 约 1.6–2.0 秒；`gemini-3.8-flash` 每句 5–21 秒，不适合现场。
+
+上游测试 `test_gemini_commits_reason_more_than_partials` 检查原版示例中“定稿与临时用同一模型”，在 ER 的 models.toml 下会如预期失败；验证上游行为时请暂时移开生成的 models.toml。
+
 ## 中文界面维护
 
 `app/sites/er/` 使用底座的模板覆盖机制，原始 `app/templates/` 不变。
