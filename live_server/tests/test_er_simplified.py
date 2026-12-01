@@ -4,12 +4,20 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.text_script import normalize_source_script, should_force_traditional
+from app.text_script import normalize_source_script, should_force_traditional, to_simplified
 from app.scribe_manager import SCRIBE_MANAGERS
 import app.translation_service as ts
 
 
 class SimplifiedSourceTest(unittest.TestCase):
+    def test_mandarin_function_words_use_me_without_rewriting_yao(self):
+        self.assertEqual(
+            to_simplified('什幺 怎幺 这幺 那幺 多幺 要幺；幺正、幺九、幺妹、幺'),
+            '什么 怎么 这么 那么 多么 要么；幺正、幺九、幺妹、幺',
+        )
+        self.assertEqual(normalize_source_script('什幺变化', 'cmn-Hans-CN'), '什么变化')
+        self.assertEqual(normalize_source_script('什幺', 'ja-JP'), '什幺')
+
     def test_explicit_script_and_japanese(self):
         for code in ('cmn-Hans-CN', 'zh-Hans', 'zh-CN', 'zh-SG'):
             with self.subTest(code=code):

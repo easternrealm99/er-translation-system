@@ -304,5 +304,11 @@ def clean_transcript(text: str) -> str:
 
 
 def to_simplified(text: str) -> str:
-    """Convert to Simplified Chinese."""
-    return _cc_tw2s.convert(text)
+    """Convert script and normalize common Mandarin 么 spellings.
+
+    ASR sometimes emits 幺 in these function words; OpenCC preserves it because
+    幺 is also a valid independent character. Keep 幺正/幺九/幺妹 and bare 幺 intact.
+    Japanese source text never calls this converter without a Chinese target.
+    """
+    converted = _cc_tw2s.convert(text)
+    return re.sub(r"([什怎这那多要])幺", r"\1么", converted)
