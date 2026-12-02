@@ -1,6 +1,6 @@
 {#
-  ER翻译系统：会场三语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
-  版式变量集中在 /static/er/stage.css 的 :root；网址参数见 README“三语大屏”。
+  ER翻译系统：会场多语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+  每种语言固定一块；版式变量集中在 /static/er/stage.css 的 :root；网址参数见 README“多语大屏”。
 -#}
 <!DOCTYPE html>
 <html lang="zh-Hans-CN">
@@ -15,12 +15,13 @@
   <link rel="stylesheet" href="/static/er/stage.css?v={{ asset_version }}">
 </head>
 <body>
-  <main id="stage" class="stage" data-session="{{ id }}">
-    <div id="stage-source" class="stage-source"><span class="stage-source-text"></span></div>
+  <main id="stage" class="stage" data-session="{{ id }}" data-count="3">
     <section class="stage-block" data-slot="0"><div class="stage-flow"></div></section>
     <section class="stage-block" data-slot="1"><div class="stage-flow"></div></section>
+    <section class="stage-block" data-slot="2"><div class="stage-flow"></div></section>
   </main>
   <div id="stage-status" class="stage-status" aria-hidden="true"></div>
+  <script src="/static/er/stage-lang.js?v={{ asset_version }}"></script>
   <script src="/static/er/stage.js?v={{ asset_version }}"></script>
 </body>
 </html>

@@ -1,37 +1,34 @@
 /*
- * ER翻译系统：会场三语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ * ER翻译系统：会场多语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ *
+ * 每种语言固定一块，按中、日、英的顺序排列。显示哪几种语言，跟随控制台给这一场
+ * 勾选的翻译语言：只勾中日就是双语两块，三种都勾就是三语三块。
+ * 每块按顺序显示讨论中的每一句：这句话本来就是这种语言的，显示校正后的原文；
+ * 否则显示译文。每句的语言由 stage-lang.js 自动判断，操作员不用切换。
  *
  * 订阅与观众页 /rt 相同的 SSE 字幕流，事件处理沿用 rt.html 的规则：
  * 临时结果更新当前句；新一句的临时结果到来时，上一句先以临时状态留在屏上，
- * 等它的定稿到达后替换。连接时总是请求 snapshot，重连后以快照为准。
+ * 等它的定稿到达后替换。连接时总是请求快照，重连后以快照为准。
  *
- * 网址参数：
- *   speaker=zh|ja|en   演讲语言（阶段二临时用法，阶段三改为控制台按钮推送）
- *   lines=3            每个译文区行数
- *   size=5.6           译文字号（屏幕高度的百分比）
- *   source=3.4         原文字号（屏幕高度的百分比）
+ * 网址参数（都可不加）：
+ *   langs=zh,ja        固定显示这几种语言，不跟随控制台
+ *   lines=3            每块行数（双语、三语都按这个）
+ *   size=5.2           字号（屏幕高度的百分比）
  *   bg=0d0d0f fg=f4f1ea 底色与文字颜色（六位十六进制）
- *   demo=1             不连服务器，播放内置示例字幕，用来看版式
+ *   demo=1             不连服务器，播放内置的中日英讨论示例，用来看版式
  */
 (function () {
   'use strict';
 
-  const LANGS = { zh: 'zh-Hans-CN', ja: 'ja-JP', en: 'en-US' };
-  // 演讲语言 → 两块大字译文的语言（顺序即上下顺序）
-  const TARGETS = {
-    zh: ['ja', 'en'],
-    ja: ['zh', 'en'],
-    en: ['zh', 'ja'],
-  };
-  const MAX_ITEMS = 12;           // 每块最多保留的句数，足够填满固定行数
+  const { detectLanguage, ORDER } = window.ERStageLang;
+  const DEFAULT_CODES = { zh: 'zh-Hans-CN', ja: 'ja-JP', en: 'en-US' };
+  const MAX_ITEMS = 14;           // 每块最多保留的句数，足够填满固定行数
   const TRANSLATION_GAP = '⋯';    // 定稿但译文为空：占位，不拿其他语言冒充
   const STALE_STREAM_MS = 40000;  // 服务器空闲 15 秒发一次心跳
 
   const params = new URLSearchParams(window.location.search);
   const root = document.documentElement;
   const stageEl = document.getElementById('stage');
-  const sourceEl = document.getElementById('stage-source');
-  const sourceTextEl = sourceEl.firstElementChild;
   const blocks = Array.from(document.querySelectorAll('.stage-block'));
   const statusEl = document.getElementById('stage-status');
   const sessionId = stageEl.dataset.session;
@@ -48,21 +45,48 @@
   }
   const lines = numberParam('lines', 1, 10);
   const size = numberParam('size', 1, 30);
-  const sourceSize = numberParam('source', 1, 20);
   const bg = colorParam('bg');
   const fg = colorParam('fg');
-  if (lines !== null) root.style.setProperty('--stage-lines', String(Math.round(lines)));
+  if (lines !== null) {
+    root.style.setProperty('--stage-lines-2', String(Math.round(lines)));
+    root.style.setProperty('--stage-lines-3', String(Math.round(lines)));
+  }
   if (size !== null) root.style.setProperty('--stage-text-size', size + 'vh');
-  if (sourceSize !== null) root.style.setProperty('--stage-source-size', sourceSize + 'vh');
   if (bg) root.style.setProperty('--stage-bg', bg);
   if (fg) root.style.setProperty('--stage-fg', fg);
 
-  let speaker = LANGS[params.get('speaker')] ? params.get('speaker') : 'zh';
+  const fixedLangs = (params.get('langs') || '').split(',').map(s => s.trim()).filter(l => DEFAULT_CODES[l]);
 
   // ---------------------------------------------------------------- 状态 --
   let segments = [];       // 已定稿（含暂留的临时句），按 start_time 升序
   let partial = null;      // 正在说的这一句
   let languageMaps = {};   // 显示字典 { 语言: { 原: 替换 } }
+  let codes = null;        // 当前显示的语言 { zh: 'zh-Hans-CN', ... }
+
+  function familyOf(code) {
+    const c = String(code).toLowerCase();
+    if (c === 'zh' || c.startsWith('zh-hans') || c === 'zh-cn') return 'zh';
+    if (c === 'ja' || c.startsWith('ja-')) return 'ja';
+    if (c === 'en' || c.startsWith('en-')) return 'en';
+    return null;
+  }
+
+  // 显示哪几种语言：网址固定的优先，否则看最近一句字幕实际翻成了哪几种
+  function resolveCodes() {
+    if (fixedLangs.length) {
+      const out = {};
+      ORDER.filter(l => fixedLangs.includes(l)).forEach(l => { out[l] = DEFAULT_CODES[l]; });
+      return out;
+    }
+    const recent = [partial].concat(segments.slice(-3).reverse()).find(s => s && s.result && s.result.translated);
+    if (!recent) return codes || Object.assign({}, DEFAULT_CODES);
+    const out = {};
+    Object.keys(recent.result.translated).forEach(code => {
+      const fam = familyOf(code);
+      if (fam && !out[fam]) out[fam] = code;
+    });
+    return Object.keys(out).length ? out : (codes || Object.assign({}, DEFAULT_CODES));
+  }
 
   function applyLangDict(lang, text) {
     const map = languageMaps[lang];
@@ -90,6 +114,28 @@
     return (seg && ((seg.result && seg.result.corrected) || seg.text)) || '';
   }
 
+  const langCache = new Map();
+  function languageOf(seg) {
+    const src = sourceOf(seg);
+    const key = seg.start_time + '\u0001' + src + '\u0001' + Object.keys(codes).join(',');
+    if (langCache.has(key)) return langCache.get(key);
+    const lang = detectLanguage(src, seg.result && seg.result.translated, codes);
+    if (langCache.size > 500) langCache.clear();
+    langCache.set(key, lang);
+    return lang;
+  }
+
+  // 某一句在某种语言区块里显示什么：本语言说的用原文，其他用译文
+  function textFor(seg, lang, isLive) {
+    const code = codes[lang];
+    const translated = (seg.result && seg.result.translated) || {};
+    if (languageOf(seg) === lang) return applyLangDict(code, sourceOf(seg));
+    if (!(code in translated)) return null;
+    const raw = translated[code];
+    if (raw) return applyLangDict(code, raw);
+    return isLive ? null : TRANSLATION_GAP;
+  }
+
   function indexOf(startTime) {
     return segments.findIndex(s => s.start_time === startTime);
   }
@@ -108,25 +154,22 @@
   }
 
   // ---------------------------------------------------------------- 渲染 --
-  function itemsFor(code) {
+  function itemsFor(lang) {
     const items = [];
     for (const seg of segments.slice(-MAX_ITEMS)) {
-      const translated = seg.result && seg.result.translated;
-      if (!translated || !(code in translated)) continue;
-      const raw = translated[code];
-      items.push({
-        text: withJoiner(raw ? applyLangDict(code, raw) : TRANSLATION_GAP),
-        partial: Boolean(seg.provisional),
-      });
+      const text = textFor(seg, lang, false);
+      if (text) items.push({ text: withJoiner(text), partial: Boolean(seg.provisional) });
     }
-    const live = partial && partial.result && partial.result.translated;
-    if (live && live[code]) items.push({ text: withJoiner(applyLangDict(code, live[code])), partial: true });
+    if (partial) {
+      const text = textFor(partial, lang, true);
+      if (text) items.push({ text: withJoiner(text), partial: true });
+    }
     return items;
   }
 
-  function renderBlock(block, code) {
-    const items = itemsFor(code);
-    const key = code + '\u0001' + items.map(i => (i.partial ? '~' : '') + i.text).join('\u0001');
+  function renderBlock(block, lang) {
+    const items = itemsFor(lang);
+    const key = lang + '\u0001' + items.map(i => (i.partial ? '~' : '') + i.text).join('\u0001');
     if (block._key === key) return;
     block._key = key;
     const flow = block.firstElementChild;
@@ -149,19 +192,15 @@
     }
   }
 
-  function renderSource() {
-    const last = segments.length ? segments[segments.length - 1] : null;
-    const text = sourceOf(partial) || sourceOf(last);
-    if (sourceTextEl.textContent !== text) sourceTextEl.textContent = text;
-    sourceEl.classList.toggle('is-overflowing', sourceTextEl.offsetWidth > sourceEl.clientWidth);
-  }
-
   function applyLayout() {
-    sourceEl.lang = LANGS[speaker];
-    TARGETS[speaker].forEach((lang, i) => {
-      blocks[i].lang = LANGS[lang];
-      blocks[i].dataset.language = LANGS[lang];
-      blocks[i]._key = null;
+    const langs = ORDER.filter(l => codes[l]);
+    stageEl.dataset.count = String(Math.max(langs.length, 1));
+    blocks.forEach((block, i) => {
+      const lang = langs[i];
+      block.hidden = !lang;
+      block.lang = lang ? codes[lang] : '';
+      block.dataset.language = lang || '';
+      block._key = null;
     });
   }
 
@@ -170,8 +209,12 @@
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      renderSource();
-      TARGETS[speaker].forEach((lang, i) => renderBlock(blocks[i], LANGS[lang]));
+      const next = resolveCodes();
+      if (!codes || JSON.stringify(next) !== JSON.stringify(codes)) {
+        codes = next;
+        applyLayout();
+      }
+      ORDER.filter(l => codes[l]).forEach((lang, i) => renderBlock(blocks[i], lang));
     });
   }
 
@@ -283,38 +326,41 @@
   window.addEventListener('resize', () => { blocks.forEach(b => { b._key = null; }); render(); });
 
   // ---------------------------------------------------------------- 示例 --
+  // 中日英轮流发言的讨论；每句带全部三种“译文”，原文那种语言的译文近乎原样，与真实数据一致
   const DEMO = [
-    { zh: '大家好。', ja: '皆さん、こんにちは。', en: 'Hello, everyone.' },
-    { zh: '道可道，非常道；名可名，非常名。', ja: '道の道とすべきは、常の道にあらず。名の名とすべきは、常の名にあらず。', en: 'The Way that can be spoken of is not the constant Way; the name that can be named is not the constant name.' },
-    { zh: '今天我们从阴阳五行谈起，看看古人如何理解时间与变化。', ja: '今日は陰陽五行から始めて、古代の人々が時間と変化をどう理解していたかを見ていきます。', en: 'Today we begin with Yin-Yang and the Five Elements, and look at how the ancients understood time and change.' },
-    { zh: '好。', ja: 'はい。', en: 'Right.' },
-    { zh: '木生火，火生土，土生金，金生水，水生木，这是相生的循环。', ja: '木は火を生じ、火は土を生じ、土は金を生じ、金は水を生じ、水は木を生じる。これが相生の循環です。', en: 'Wood feeds Fire, Fire creates Earth, Earth bears Metal, Metal carries Water, and Water nourishes Wood: this is the generating cycle.' },
-    { zh: '展览将持续到下个月底，欢迎大家再来。', ja: '展覧会は来月末まで続きますので、ぜひまたお越しください。', en: 'The exhibition runs until the end of next month, so please come again.' },
+    { by: 'zh', zh: '大家好，今天我们从阴阳五行谈起。', ja: '皆さん、こんにちは。今日は陰陽五行から始めましょう。', en: 'Hello everyone, today we start with Yin-Yang and the Five Elements.' },
+    { by: 'ja', zh: '我想请教一下，五行和季节是怎样对应的？', ja: '五行と季節はどのように対応しているのか、伺いたいです。', en: 'I would like to ask how the Five Elements correspond to the seasons.' },
+    { by: 'zh', zh: '木对应春天，火对应夏天，金对应秋天，水对应冬天，土在每个季节之间。', ja: '木は春、火は夏、金は秋、水は冬に対応し、土は各季節の間にあります。', en: 'Wood is spring, Fire is summer, Metal is autumn, Water is winter, and Earth sits between the seasons.' },
+    { by: 'en', zh: '这和日本的“土用”是同一个概念吗？', ja: 'それは日本の「土用」と同じ考え方ですか？', en: 'Is that the same idea as doyō in Japan?' },
+    { by: 'ja', zh: '是的，正是如此。', ja: 'はい、まさにそうです。', en: 'Yes, exactly.' },
+    { by: 'ja', zh: '阴阳五行。', ja: '陰陽五行。', en: 'Yin-Yang and the Five Elements.' },
+    { by: 'zh', zh: '好，那我们来看下一件展品。', ja: 'では、次の展示品を見てみましょう。', en: 'Good, let us look at the next exhibit.' },
   ];
 
   function startDemo() {
     let n = 0;
     let t = 1000;
+    const langs = fixedLangs.length ? fixedLangs : ['zh', 'ja', 'en'];
     function sentence() {
       const s = DEMO[n % DEMO.length];
       const start = t++;
-      const src = s[speaker];
-      const steps = Math.max(2, Math.ceil(src.length / 6));
+      const src = s[s.by];
+      const steps = Math.max(2, Math.ceil(src.length / 8));
       let k = 0;
-      const tick = setInterval(() => {
-        k += 1;
-        const frac = k / steps;
+      const build = frac => {
         const cut = str => str.slice(0, Math.ceil(str.length * frac));
         const translated = {};
-        Object.keys(LANGS).forEach(l => { if (l !== speaker) translated[LANGS[l]] = cut(s[l]); });
+        langs.forEach(l => { translated[DEFAULT_CODES[l]] = cut(s[l]); });
+        return { text: cut(src), result: { corrected: cut(src), translated } };
+      };
+      const tick = setInterval(() => {
+        k += 1;
         if (k < steps) {
-          onTranscription({ partial: true, start_time: start, text: cut(src), result: { corrected: cut(src), translated } });
+          onTranscription(Object.assign({ partial: true, start_time: start }, build(k / steps)));
           return;
         }
         clearInterval(tick);
-        const full = {};
-        Object.keys(LANGS).forEach(l => { if (l !== speaker) full[LANGS[l]] = s[l]; });
-        onTranscription({ partial: false, start_time: start, text: src, result: { corrected: src, translated: full } });
+        onTranscription(Object.assign({ partial: false, start_time: start }, build(1)));
         n += 1;
         setTimeout(sentence, 900);
       }, 450);
@@ -323,18 +369,9 @@
   }
 
   // ---------------------------------------------------------------- 启动 --
+  codes = resolveCodes();
   applyLayout();
   keepAwake();
   if (params.get('demo') === '1') startDemo();
   else connect();
-
-  // 供阶段三接入控制台切换；当前也可在浏览器控制台手动调用
-  window.ERStage = {
-    setSpeaker(next) {
-      if (!LANGS[next] || next === speaker) return;
-      speaker = next;
-      applyLayout();
-      render();
-    },
-  };
 })();

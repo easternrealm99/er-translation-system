@@ -1,10 +1,11 @@
-"""ER翻译系统：会场三语大屏 /stage/{sid}。
+"""ER翻译系统：会场多语大屏 /stage/{sid}。
 
 本文件是 ER 新增，不属于上游。大屏订阅与观众页 /rt/{sid} 相同的 SSE 字幕流
 （/api/session/{sid}/stream），不改后端的广播逻辑。页面只渲染外壳，初始字幕由
 SSE 的 segment_snapshot 提供，所以这里不读 Redis 或 MongoDB。
 
-演讲语言暂由网址参数 ?speaker=zh|ja|en 指定（默认中文）；阶段三改为由控制台按钮推送。
+每种语言固定一块，跟随控制台勾选的翻译语言；每句的语言由页面自动判断
+（static/er/stage-lang.js），不需要操作员切换。
 """
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 _APP_DIR = Path(__file__).resolve().parent
 _TEMPLATE_DIR = _APP_DIR / "sites" / "er"
-_ASSETS = (_APP_DIR / "static" / "er" / "stage.css", _APP_DIR / "static" / "er" / "stage.js")
+_ASSETS = tuple(_APP_DIR / "static" / "er" / name for name in ("stage.css", "stage.js", "stage-lang.js"))
 
 # Own loader so the page works whether or not SITE_TEMPLATES_DIR points at sites/er.
 _templates = Jinja2Templates(directory=str(_TEMPLATE_DIR))

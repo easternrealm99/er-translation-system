@@ -1,5 +1,8 @@
 /*
- * ER翻译系统：会场三语大屏样式。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ * ER翻译系统：会场多语大屏样式。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ *
+ * 每种语言固定一块（双语两块、三语三块），每块显示讨论中的每一句话：
+ * 本语言说的显示原文，其他语言说的显示译文。
  *
  * 现场调整只改下面 :root 里的变量。字号用 vh（屏幕高度的百分比），
  * 换不同分辨率的大屏时比例不变。也可以临时用网址参数覆盖，见 README。
@@ -7,28 +10,27 @@
 :root {
   /* 颜色 */
   --stage-bg: #0d0d0f;
-  --stage-fg: #f4f1ea;            /* 译文 */
-  --stage-source-fg: #9c978d;     /* 顶部原文 */
+  --stage-fg: #f4f1ea;
   --stage-divider: rgba(244, 241, 234, 0.14);
 
   /* 字号与行数 */
-  --stage-source-size: 3.4vh;     /* 顶部原文字号（一行） */
-  --stage-text-size: 5.6vh;       /* 译文字号 */
+  --stage-text-size: 5.2vh;
   --stage-line-height: 1.5;
-  --stage-lines: 3;               /* 每个译文区固定显示几行 */
+  --stage-lines-2: 4;             /* 双语时每块固定显示几行 */
+  --stage-lines-3: 3;             /* 三语时每块固定显示几行 */
   --stage-weight: 500;
 
   /* 版面 */
   --stage-padding-x: 5vw;
   --stage-padding-y: 4vh;
-  --stage-gap: 3.5vh;             /* 区块之间的间距 */
+  --stage-gap: 3vh;               /* 区块之间的间距 */
 
   /* 字体：每个区块按语言属性选用，中日共用汉字时各显示自己的字形 */
   --stage-font-zh: "Noto Sans SC", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
   --stage-font-ja: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
   --stage-font-en: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 
-  /* 说话过程中的临时译文略淡，定稿后变实 */
+  /* 说话过程中的临时文字略淡，定稿后变实 */
   --stage-partial-opacity: 0.72;
   /* 新行进入时旧行上移的动画时长 */
   --stage-scroll-ms: 320ms;
@@ -48,6 +50,7 @@ html, body {
 }
 
 .stage {
+  --stage-lines: var(--stage-lines-3);
   height: 100vh;
   padding: var(--stage-padding-y) var(--stage-padding-x);
   display: flex;
@@ -55,28 +58,13 @@ html, body {
   justify-content: center;
   gap: var(--stage-gap);
 }
+.stage[data-count="2"] { --stage-lines: var(--stage-lines-2); }
 
 :lang(zh) { font-family: var(--stage-font-zh); }
 :lang(ja) { font-family: var(--stage-font-ja); }
 :lang(en) { font-family: var(--stage-font-en); }
 
-/* 顶部一行小字原文：只占一行，超长时保留最新的结尾部分 */
-.stage-source {
-  flex: none;
-  height: calc(var(--stage-source-size) * var(--stage-line-height));
-  font-size: var(--stage-source-size);
-  line-height: var(--stage-line-height);
-  color: var(--stage-source-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  display: flex;
-  justify-content: flex-start;
-  padding-bottom: 0;
-}
-.stage-source.is-overflowing { justify-content: flex-end; }
-.stage-source-text { flex: none; }
-
-/* 译文区：高度按行数固定，新句从下方进入，旧句从顶部滚出 */
+/* 每块高度按行数固定，新句从下方进入，旧句从顶部滚出 */
 .stage-block {
   flex: none;
   height: calc(var(--stage-lines) * var(--stage-text-size) * var(--stage-line-height));
@@ -88,10 +76,8 @@ html, body {
   flex-direction: column;
   justify-content: flex-end;
 }
-.stage-block + .stage-block {
-  border-top: 1px solid var(--stage-divider);
-  padding-top: 0;
-}
+.stage-block[hidden] { display: none; }
+.stage-block + .stage-block { border-top: 1px solid var(--stage-divider); }
 .stage-block:lang(en) { overflow-wrap: break-word; }
 .stage-block:lang(zh), .stage-block:lang(ja) { line-break: strict; word-break: normal; }
 
