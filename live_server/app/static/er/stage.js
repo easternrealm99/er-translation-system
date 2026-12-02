@@ -14,7 +14,8 @@
  *   langs=zh,ja        固定显示这几种语言，不跟随控制台
  *   lines=3            每块行数（双语、三语都按这个）
  *   size=5.2           字号（屏幕高度的百分比）
- *   bg=0d0d0f fg=f4f1ea 底色与文字颜色（六位十六进制）
+ *   bg=141310 fg=f1ece1 底色与文字颜色（六位十六进制）
+ *   brand=0            不显示左上角的 EASTERN REALM 字标
  *   demo=1             不连服务器，播放内置的中日英讨论示例，用来看版式
  */
 (function () {
@@ -25,6 +26,7 @@
   const MAX_ITEMS = 14;           // 每块最多保留的句数，足够填满固定行数
   const TRANSLATION_GAP = '⋯';    // 定稿但译文为空：占位，不拿其他语言冒充
   const STALE_STREAM_MS = 40000;  // 服务器空闲 15 秒发一次心跳
+  const LABELS = { zh: '中文', ja: '日本語', en: 'EN' };
 
   const params = new URLSearchParams(window.location.search);
   const root = document.documentElement;
@@ -52,6 +54,7 @@
     root.style.setProperty('--stage-lines-3', String(Math.round(lines)));
   }
   if (size !== null) root.style.setProperty('--stage-text-size', size + 'vh');
+  if (params.get('brand') === '0') document.getElementById('stage-brand').hidden = true;
   if (bg) root.style.setProperty('--stage-bg', bg);
   if (fg) root.style.setProperty('--stage-fg', fg);
 
@@ -170,15 +173,19 @@
       const text = textFor(partial, lang, true);
       if (text) items.push({ text: withJoiner(text), partial: true });
     }
+    // 最新定稿的一句最亮，之前的变暗，正在说的（含等待定稿的）略淡
+    let latest = -1;
+    items.forEach((item, i) => { if (!item.partial) latest = i; });
+    items.forEach((item, i) => { item.old = !item.partial && i < latest; });
     return items;
   }
 
   function renderBlock(block, lang) {
     const items = itemsFor(lang);
-    const key = lang + '\u0001' + items.map(i => (i.partial ? '~' : '') + i.text).join('\u0001');
+    const key = lang + '\u0001' + items.map(i => (i.partial ? '~' : i.old ? '-' : '') + i.text).join('\u0001');
     if (block._key === key) return;
     block._key = key;
-    const flow = block.firstElementChild;
+    const flow = block.querySelector('.stage-flow');
     flow.classList.remove('is-scrolling');
     flow.style.transform = '';
     const before = flow.offsetHeight;
@@ -186,6 +193,7 @@
       const span = document.createElement('span');
       span.textContent = item.text;
       if (item.partial) span.className = 'is-partial';
+      else if (item.old) span.className = 'is-old';
       return span;
     }));
     const delta = flow.offsetHeight - before;
@@ -206,6 +214,7 @@
       block.hidden = !lang;
       block.lang = lang ? codes[lang] : '';
       block.dataset.language = lang || '';
+      block.querySelector('.stage-label').textContent = lang ? LABELS[lang] : '';
       block._key = null;
     });
   }

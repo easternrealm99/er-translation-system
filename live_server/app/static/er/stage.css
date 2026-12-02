@@ -1,37 +1,47 @@
 /*
  * ER翻译系统：会场多语大屏样式。基于 g0v/OpenTransLive，GNU AGPL v3.0。
  *
- * 每种语言固定一块（双语两块、三语三块），每块显示讨论中的每一句话：
- * 本语言说的显示原文，其他语言说的显示译文。
+ * 每种语言固定一块（双语两块、三语三块），左侧是语言标签，右侧是这种语言的字幕：
+ * 本语言说的显示原文，其他语言说的显示译文。最新定稿的一句最亮，之前的变暗，
+ * 正在说的那句略淡。配色沿用 Eastern Realm 品牌：墨色底、象牙白字、暗金细线与标签。
  *
  * 现场调整只改下面 :root 里的变量。字号用 vh（屏幕高度的百分比），
  * 换不同分辨率的大屏时比例不变。也可以临时用网址参数覆盖，见 README。
  */
 :root {
   /* 颜色 */
-  --stage-bg: #0d0d0f;
-  --stage-fg: #f4f1ea;
-  --stage-divider: rgba(244, 241, 234, 0.14);
+  --stage-bg: #141310;             /* 墨色底 */
+  --stage-fg: #f1ece1;             /* 最新一句：象牙白 */
+  --stage-fg-old: #8f877a;         /* 之前的句子：变暗 */
+  --stage-fg-live: #cfc6b4;        /* 正在说的那句：略淡 */
+  --stage-gold: #b49a63;           /* 语言标签 */
+  --stage-gold-dim: #9c8354;       /* 品牌字标 */
+  --stage-divider: #4a4130;        /* 区块之间的细金线 */
 
   /* 字号与行数 */
   --stage-text-size: 5.2vh;
   --stage-line-height: 1.5;
-  --stage-lines-2: 4;             /* 双语时每块固定显示几行 */
-  --stage-lines-3: 3;             /* 三语时每块固定显示几行 */
+  --stage-lines-2: 4;              /* 双语时每块固定显示几行 */
+  --stage-lines-3: 3;              /* 三语时每块固定显示几行 */
   --stage-weight: 500;
+
+  /* 语言标签与品牌字标 */
+  --stage-label-size: 2.1vh;
+  --stage-label-width: 11vh;
+  --stage-brand-size: 1.5vh;
 
   /* 版面 */
   --stage-padding-x: 5vw;
-  --stage-padding-y: 4vh;
-  --stage-gap: 3vh;               /* 区块之间的间距 */
+  --stage-padding-y: 5vh;
+  --stage-gap: 2.6vh;              /* 区块与细线之间的间距 */
 
-  /* 字体：每个区块按语言属性选用，中日共用汉字时各显示自己的字形 */
+  /* 字体：字幕用黑体，远看最清楚；每个区块按语言属性选用，中日共用汉字时各显示自己的字形 */
   --stage-font-zh: "Noto Sans SC", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
   --stage-font-ja: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
   --stage-font-en: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  /* 品牌字标与语言标签用宋体 */
+  --stage-font-brand: "Noto Serif SC", "Songti SC", "Hiragino Mincho ProN", serif;
 
-  /* 说话过程中的临时文字略淡，定稿后变实 */
-  --stage-partial-opacity: 0.72;
   /* 新行进入时旧行上移的动画时长 */
   --stage-scroll-ms: 320ms;
 }
@@ -49,6 +59,17 @@ html, body {
   user-select: none;
 }
 
+.stage-brand {
+  position: fixed;
+  top: calc(var(--stage-padding-y) * 0.45);
+  left: var(--stage-padding-x);
+  font-family: var(--stage-font-brand);
+  font-size: var(--stage-brand-size);
+  letter-spacing: 0.42em;
+  color: var(--stage-gold-dim);
+}
+.stage-brand[hidden] { display: none; }
+
 .stage {
   --stage-lines: var(--stage-lines-3);
   height: 100vh;
@@ -56,7 +77,6 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--stage-gap);
 }
 .stage[data-count="2"] { --stage-lines: var(--stage-lines-2); }
 
@@ -64,9 +84,31 @@ html, body {
 :lang(ja) { font-family: var(--stage-font-ja); }
 :lang(en) { font-family: var(--stage-font-en); }
 
-/* 每块高度按行数固定，新句从下方进入，旧句从顶部滚出 */
+/* 一块 = 左侧语言标签 + 右侧固定行数的字幕 */
 .stage-block {
   flex: none;
+  display: grid;
+  grid-template-columns: var(--stage-label-width) minmax(0, 1fr);
+  align-items: start;
+  padding: var(--stage-gap) 0;
+}
+.stage-block[hidden] { display: none; }
+.stage-block + .stage-block { border-top: 1px solid var(--stage-divider); }
+
+.stage-label {
+  font-family: var(--stage-font-brand);
+  font-size: var(--stage-label-size);
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  color: var(--stage-gold);
+  /* 与字幕第一行的中线大致对齐 */
+  padding-top: calc((var(--stage-text-size) * var(--stage-line-height) - var(--stage-label-size) * 1.4) / 2);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* 新句从下方进入，旧句从顶部滚出 */
+.stage-text {
   height: calc(var(--stage-lines) * var(--stage-text-size) * var(--stage-line-height));
   font-size: var(--stage-text-size);
   line-height: var(--stage-line-height);
@@ -76,14 +118,14 @@ html, body {
   flex-direction: column;
   justify-content: flex-end;
 }
-.stage-block[hidden] { display: none; }
-.stage-block + .stage-block { border-top: 1px solid var(--stage-divider); }
-.stage-block:lang(en) { overflow-wrap: break-word; }
-.stage-block:lang(zh), .stage-block:lang(ja) { line-break: strict; word-break: normal; }
+.stage-block:lang(en) .stage-text { overflow-wrap: break-word; }
+.stage-block:lang(zh) .stage-text, .stage-block:lang(ja) .stage-text { line-break: strict; word-break: normal; }
 
 .stage-flow { flex: none; will-change: transform; }
 .stage-flow.is-scrolling { transition: transform var(--stage-scroll-ms) ease-out; }
-.stage-flow .is-partial { opacity: var(--stage-partial-opacity); }
+.stage-flow span { transition: color 600ms ease-out; }
+.stage-flow .is-old { color: var(--stage-fg-old); }
+.stage-flow .is-partial { color: var(--stage-fg-live); }
 
 /* 连接中断时右下角一个小点，供操作员留意；观众基本看不到 */
 .stage-status {
@@ -100,5 +142,5 @@ html, body {
 .stage-status.is-offline { opacity: 0.8; }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage-flow.is-scrolling { transition: none; }
+  .stage-flow.is-scrolling, .stage-flow span { transition: none; }
 }

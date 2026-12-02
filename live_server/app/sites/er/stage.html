@@ -1,6 +1,6 @@
 {#
   ER翻译系统：会场多语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
-  每种语言固定一块；版式变量集中在 /static/er/stage.css 的 :root；网址参数见 README“多语大屏”。
+  每种语言固定一块，左侧是语言标签；版式变量集中在 /static/er/stage.css 的 :root；网址参数见 README“多语大屏”。
 -#}
 <!DOCTYPE html>
 <html lang="zh-Hans-CN">
@@ -12,13 +12,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400..700&family=Noto+Sans+JP:wght@400..700&family=Noto+Sans+SC:wght@400..700&display=swap" rel="stylesheet">
+  {# 品牌字标和语言标签用宋体，只下载用到的这几个字 #}
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500&text=%E4%B8%AD%E6%96%87%E6%97%A5%E6%9C%AC%E8%AA%9EENEASTRNLM&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/er/stage.css?v={{ asset_version }}">
 </head>
 <body>
+  <header id="stage-brand" class="stage-brand" aria-hidden="true">EASTERN REALM</header>
   <main id="stage" class="stage" data-session="{{ id }}" data-count="3">
-    <section class="stage-block" data-slot="0"><div class="stage-flow"></div></section>
-    <section class="stage-block" data-slot="1"><div class="stage-flow"></div></section>
-    <section class="stage-block" data-slot="2"><div class="stage-flow"></div></section>
+    <section class="stage-block" data-slot="0"><div class="stage-label"></div><div class="stage-text"><div class="stage-flow"></div></div></section>
+    <section class="stage-block" data-slot="1"><div class="stage-label"></div><div class="stage-text"><div class="stage-flow"></div></div></section>
+    <section class="stage-block" data-slot="2"><div class="stage-label"></div><div class="stage-text"><div class="stage-flow"></div></div></section>
   </main>
   <div id="stage-status" class="stage-status" aria-hidden="true"></div>
   <script src="/static/er/stage-lang.js?v={{ asset_version }}"></script>
