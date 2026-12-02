@@ -127,13 +127,17 @@
     return lang;
   }
 
-  // 某一句在某种语言区块里显示什么：本语言说的用原文，其他用译文
+  // 某一句在某种语言区块里显示什么：
+  //  - 说话中：本语言说的显示边说边出的原文，其他语言显示临时译文；
+  //  - 定稿后：一律显示这种语言的结果。原文本来就是这种语言时，后端给的就是原文
+  //    （er_source_lang）；一段里混了几种语言（快速换人、连说短句）时，各块也只
+  //    出现本语言，不会把中文、英文原文塞进日文块。
   function textFor(seg, lang, isLive) {
     const code = codes[lang];
     const translated = (seg.result && seg.result.translated) || {};
-    if (languageOf(seg) === lang) return applyLangDict(code, sourceOf(seg));
-    if (!(code in translated)) return null;
-    const raw = translated[code];
+    const raw = code in translated ? translated[code] : null;
+    if (languageOf(seg) === lang && (isLive || !raw)) return applyLangDict(code, sourceOf(seg));
+    if (raw === null) return null;
     if (raw) return applyLangDict(code, raw);
     return isLive ? null : TRANSLATION_GAP;
   }
