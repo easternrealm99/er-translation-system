@@ -4057,7 +4057,11 @@ async def rt(request: Request, id: str):
         {"request": request, "id": id, "data": sliced_data, "language_maps": language_maps,
          "owner_login": owner_login},
     )
-  
+
+# ER: venue three-language stage screen /stage/{sid} (app/er_stage.py).
+from .er_stage import register_stage_routes
+register_stage_routes(app, [Depends(RateLimiter(times=100, seconds=10, identifier=_identifier))])
+
 @app.get("/panel/{sid}", response_class=HTMLResponse, dependencies=[Depends(RateLimiter(times=100, seconds=10, identifier=_identifier))])
 async def panel(request: Request, sid: str):
     # Sanitize sid parameter to prevent NoSQL injection

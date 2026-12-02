@@ -1,0 +1,118 @@
+/*
+ * ER翻译系统：会场三语大屏样式。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ *
+ * 现场调整只改下面 :root 里的变量。字号用 vh（屏幕高度的百分比），
+ * 换不同分辨率的大屏时比例不变。也可以临时用网址参数覆盖，见 README。
+ */
+:root {
+  /* 颜色 */
+  --stage-bg: #0d0d0f;
+  --stage-fg: #f4f1ea;            /* 译文 */
+  --stage-source-fg: #9c978d;     /* 顶部原文 */
+  --stage-divider: rgba(244, 241, 234, 0.14);
+
+  /* 字号与行数 */
+  --stage-source-size: 3.4vh;     /* 顶部原文字号（一行） */
+  --stage-text-size: 5.6vh;       /* 译文字号 */
+  --stage-line-height: 1.5;
+  --stage-lines: 3;               /* 每个译文区固定显示几行 */
+  --stage-weight: 500;
+
+  /* 版面 */
+  --stage-padding-x: 5vw;
+  --stage-padding-y: 4vh;
+  --stage-gap: 3.5vh;             /* 区块之间的间距 */
+
+  /* 字体：每个区块按语言属性选用，中日共用汉字时各显示自己的字形 */
+  --stage-font-zh: "Noto Sans SC", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+  --stage-font-ja: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  --stage-font-en: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+
+  /* 说话过程中的临时译文略淡，定稿后变实 */
+  --stage-partial-opacity: 0.72;
+  /* 新行进入时旧行上移的动画时长 */
+  --stage-scroll-ms: 320ms;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--stage-bg);
+  color: var(--stage-fg);
+  cursor: none;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.stage {
+  height: 100vh;
+  padding: var(--stage-padding-y) var(--stage-padding-x);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--stage-gap);
+}
+
+:lang(zh) { font-family: var(--stage-font-zh); }
+:lang(ja) { font-family: var(--stage-font-ja); }
+:lang(en) { font-family: var(--stage-font-en); }
+
+/* 顶部一行小字原文：只占一行，超长时保留最新的结尾部分 */
+.stage-source {
+  flex: none;
+  height: calc(var(--stage-source-size) * var(--stage-line-height));
+  font-size: var(--stage-source-size);
+  line-height: var(--stage-line-height);
+  color: var(--stage-source-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-start;
+  padding-bottom: 0;
+}
+.stage-source.is-overflowing { justify-content: flex-end; }
+.stage-source-text { flex: none; }
+
+/* 译文区：高度按行数固定，新句从下方进入，旧句从顶部滚出 */
+.stage-block {
+  flex: none;
+  height: calc(var(--stage-lines) * var(--stage-text-size) * var(--stage-line-height));
+  font-size: var(--stage-text-size);
+  line-height: var(--stage-line-height);
+  font-weight: var(--stage-weight);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.stage-block + .stage-block {
+  border-top: 1px solid var(--stage-divider);
+  padding-top: 0;
+}
+.stage-block:lang(en) { overflow-wrap: break-word; }
+.stage-block:lang(zh), .stage-block:lang(ja) { line-break: strict; word-break: normal; }
+
+.stage-flow { flex: none; will-change: transform; }
+.stage-flow.is-scrolling { transition: transform var(--stage-scroll-ms) ease-out; }
+.stage-flow .is-partial { opacity: var(--stage-partial-opacity); }
+
+/* 连接中断时右下角一个小点，供操作员留意；观众基本看不到 */
+.stage-status {
+  position: fixed;
+  right: 1vh;
+  bottom: 1vh;
+  width: 0.8vh;
+  height: 0.8vh;
+  border-radius: 50%;
+  background: #d9a441;
+  opacity: 0;
+  transition: opacity 400ms;
+}
+.stage-status.is-offline { opacity: 0.8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-flow.is-scrolling { transition: none; }
+}

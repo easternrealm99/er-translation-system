@@ -1,0 +1,26 @@
+{#
+  ER翻译系统：会场三语大屏。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+  版式变量集中在 /static/er/stage.css 的 :root；网址参数见 README“三语大屏”。
+-#}
+<!DOCTYPE html>
+<html lang="zh-Hans-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>ER翻译系统 · 大屏</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400..700&family=Noto+Sans+JP:wght@400..700&family=Noto+Sans+SC:wght@400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/er/stage.css?v={{ asset_version }}">
+</head>
+<body>
+  <main id="stage" class="stage" data-session="{{ id }}">
+    <div id="stage-source" class="stage-source"><span class="stage-source-text"></span></div>
+    <section class="stage-block" data-slot="0"><div class="stage-flow"></div></section>
+    <section class="stage-block" data-slot="1"><div class="stage-flow"></div></section>
+  </main>
+  <div id="stage-status" class="stage-status" aria-hidden="true"></div>
+  <script src="/static/er/stage.js?v={{ asset_version }}"></script>
+</body>
+</html>
