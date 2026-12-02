@@ -5,7 +5,6 @@
   See LICENSE for details.
 -#}
 {% extends "base.html" %}
-{% block er_theme %}{% endblock %}
 {% block title %}ER翻译系统 - 实时字幕{% endblock %}
 {% block content %}
 <div id="app-root" class="relative flex h-dvh flex-col !bg-[var(--rt-canvas)] font-sans !text-[var(--rt-text)]">
@@ -16,7 +15,7 @@
     <div class="viewer-brand flex min-w-0 items-center gap-1.5">
       <a href="/" target="_blank" rel="noopener" title="打开 ER翻译系统"
         class="viewer-brand-link flex min-w-0 items-center gap-1.5 hover:opacity-80">
-        <span class="viewer-brand-mark inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#326fbd] text-[#f4f8fd] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" aria-hidden="true">
+        <span class="viewer-brand-mark inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#8a713f] text-[#faf8f3] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" aria-hidden="true">
           <iconify-icon icon="ph:waveform" width="15" height="15"></iconify-icon>
         </span>
         <span class="whitespace-nowrap text-xs font-bold tracking-[-0.015em] text-[var(--rt-text)] max-md:sr-only">ER翻译系统</span>
@@ -186,7 +185,7 @@
           </div>
         </section>
         <div id="combine-present-brand" class="hidden mt-auto flex-col items-center gap-2 border-t border-[var(--rt-border)] pt-3 text-center">
-          <span class="inline-flex size-12 items-center justify-center rounded-xl bg-[#326fbd] text-[#f4f8fd]" aria-hidden="true">
+          <span class="inline-flex size-12 items-center justify-center rounded-xl bg-[#8a713f] text-[#faf8f3]" aria-hidden="true">
             <iconify-icon icon="ph:waveform" width="28" height="28"></iconify-icon>
           </span>
           <span class="text-xl font-bold tracking-tight">ER翻译系统</span>
@@ -372,42 +371,42 @@
   /* ------------------------------------------------------------------ */
   #app-root {
     background-color: #ffffff;
-    color: #111827;
+    color: #1b1a17;
   }
 
   .top-bar {
-    background-color: #f9fafb;
-    border-color: #e5e7eb;
+    background-color: #f8f6f1;
+    border-color: #e2dccb;
   }
 
   .border-divider {
-    border-color: #e5e7eb;
+    border-color: #e2dccb;
   }
 
   .icon-btn {
-    color: #374151;
+    color: #4a4538;
     background-color: transparent;
     transition: background-color 0.15s;
   }
 
   .icon-btn:hover {
-    background-color: #e5e7eb;
+    background-color: #e2dccb;
   }
 
   .icon-btn.active {
-    background-color: #dbeafe;
-    color: #1d4ed8;
+    background-color: #f0e9db;
+    color: #735d33;
   }
 
   .select-ctrl {
     background-color: #ffffff;
-    color: #111827;
-    border-color: #d1d5db;
+    color: #1b1a17;
+    border-color: #cfc7b3;
   }
 
   .qr-popup-bg {
     background-color: #ffffff;
-    border-color: #e5e7eb;
+    border-color: #e2dccb;
   }
 
   .qr-url-copy:hover {
@@ -422,119 +421,119 @@
 
   .info-modal-bg {
     background-color: #ffffff;
-    border-color: #e5e7eb;
-    color: #111827;
+    border-color: #e2dccb;
+    color: #1b1a17;
   }
 
 
   .grid-lang-box {
-    border: 1.5px solid #e5e7eb;
+    border: 1.5px solid #e2dccb;
     border-radius: 0.5rem;
   }
 
   .grid-lang-label {
-    background-color: #f3f4f6;
-    color: #6b7280;
-    border-bottom: 1px solid #e5e7eb;
+    background-color: #efebe2;
+    color: #8c8375;
+    border-bottom: 1px solid #e2dccb;
   }
 
   .lang-advanced-row {
-    background-color: #f3f4f6;
-    border: 1px solid #e5e7eb;
+    background-color: #efebe2;
+    border: 1px solid #e2dccb;
     border-radius: 0.5rem;
   }
 
   .lang-option-btn {
-    background-color: #f3f4f6;
-    color: #111827;
-    border: 1px solid #e5e7eb;
+    background-color: #efebe2;
+    color: #1b1a17;
+    border: 1px solid #e2dccb;
     transition: background-color 0.12s;
   }
 
   .lang-option-btn:hover,
   .lang-option-btn:active,
   .lang-option-btn.selected {
-    background-color: #dbeafe;
-    border-color: #93c5fd;
-    color: #1d4ed8;
+    background-color: #f0e9db;
+    border-color: #d4bd86;
+    color: #735d33;
   }
 
   /* ------------------------------------------------------------------ */
   /* Dark theme                                                          */
   /* ------------------------------------------------------------------ */
   #app-root.theme-dark {
-    background-color: #0f172a;
-    color: #e2e8f0;
+    background-color: #1b1a17;
+    color: #e2dccb;
     color-scheme: dark;
   }
 
   #app-root.theme-dark .top-bar {
-    background-color: #1e293b;
-    border-color: #334155;
+    background-color: #2c2922;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .border-divider {
-    border-color: #334155;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .icon-btn {
-    color: #94a3b8;
+    color: #a49d8e;
   }
 
   #app-root.theme-dark .icon-btn:hover {
-    background-color: #334155;
+    background-color: #4a4538;
   }
 
   #app-root.theme-dark .icon-btn.active {
-    background-color: #1e3a5f;
-    color: #60a5fa;
+    background-color: #3a3122;
+    color: #c4a76f;
   }
 
   #app-root.theme-dark .select-ctrl {
-    background-color: #1e293b;
-    color: #e2e8f0;
-    border-color: #475569;
+    background-color: #2c2922;
+    color: #e2dccb;
+    border-color: #6a6254;
   }
 
   #app-root.theme-dark .qr-popup-bg {
-    background-color: #1e293b;
-    border-color: #334155;
+    background-color: #2c2922;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .info-modal-bg {
-    background-color: #1e293b;
-    border-color: #334155;
-    color: #e2e8f0;
+    background-color: #2c2922;
+    border-color: #4a4538;
+    color: #e2dccb;
   }
 
 
   #app-root.theme-dark .grid-lang-box {
-    border-color: #334155;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .grid-lang-label {
-    background-color: #1e293b;
-    color: #475569;
-    border-color: #334155;
+    background-color: #2c2922;
+    color: #6a6254;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .lang-advanced-row {
-    background-color: #0f172a;
-    border-color: #334155;
+    background-color: #1b1a17;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .lang-option-btn {
-    background-color: #1e293b;
-    color: #e2e8f0;
-    border-color: #334155;
+    background-color: #2c2922;
+    color: #e2dccb;
+    border-color: #4a4538;
   }
 
   #app-root.theme-dark .lang-option-btn:hover,
   #app-root.theme-dark .lang-option-btn:active,
   #app-root.theme-dark .lang-option-btn.selected {
-    background-color: #1e3a5f;
-    border-color: #3b82f6;
-    color: #60a5fa;
+    background-color: #3a3122;
+    border-color: #9c8354;
+    color: #c4a76f;
   }
 
   /* ------------------------------------------------------------------ */
@@ -657,28 +656,28 @@
 
   /* Viewer redesign: semantic tokens keep every surface coherent across modes. */
   #app-root {
-    --rt-canvas: #f5f7fa;
+    --rt-canvas: #f8f6f1;
     --rt-surface: #ffffff;
-    --rt-surface-muted: #edf1f6;
-    --rt-border: #d9e0e9;
-    --rt-border-strong: #c3ceda;
-    --rt-text: #18212d;
-    --rt-muted: #627084;
-    --rt-accent: #2c65ad;
-    --rt-accent-soft: #e2edf9;
+    --rt-surface-muted: #efebe2;
+    --rt-border: #e2dccb;
+    --rt-border-strong: #cfc7b3;
+    --rt-text: #262420;
+    --rt-muted: #6a6254;
+    --rt-accent: #8a713f;
+    --rt-accent-soft: #f0e9db;
     --rt-radius: 12px;
   }
 
   #app-root.theme-dark {
-    --rt-canvas: #0d141e;
-    --rt-surface: #141e2a;
-    --rt-surface-muted: #1a2634;
-    --rt-border: #293748;
-    --rt-border-strong: #3a4b60;
-    --rt-text: #edf3fa;
-    --rt-muted: #93a1b4;
-    --rt-accent: #78a9ed;
-    --rt-accent-soft: #203b5d;
+    --rt-canvas: #141310;
+    --rt-surface: #1b1a17;
+    --rt-surface-muted: #23211c;
+    --rt-border: #36322a;
+    --rt-border-strong: #4a4538;
+    --rt-text: #f1ece1;
+    --rt-muted: #a49d8e;
+    --rt-accent: #c4a76f;
+    --rt-accent-soft: #3a3122;
     color-scheme: dark;
   }
 

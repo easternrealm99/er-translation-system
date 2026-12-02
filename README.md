@@ -122,7 +122,7 @@ docker restart opentranslive-app
 
 ## 品牌界面
 
-操作页面（控制台、我的场次、管理页）沿用 Eastern Realm 品牌：暖墨色底、暗金强调、宋体字标。做法是在 `app/sites/er/er_theme.css` 把 Tailwind 的灰、蓝、靛蓝色板整体换成暖墨与暗金，页面类名不用改；控制台模板里写死的冷色值由 `scripts/build_er_locale.py` 的 `ER_PANEL_COLORS` 替换。观众页 `/rt` 与 `/yt` 保持原样。
+操作页面（控制台、我的场次、管理页）沿用 Eastern Realm 品牌：暖墨色底、暗金强调、宋体字标。做法是在 `app/sites/er/er_theme.css` 把 Tailwind 的灰、蓝、靛蓝色板整体换成暖墨与暗金，页面类名不用改；控制台模板里写死的冷色值由 `scripts/build_er_locale.py` 的 `ER_PANEL_COLORS` 替换。观众页 `/rt` 的浅色、深色主题由 `ER_RT_COLORS` 换成宣纸墨色与暗金，高对比主题（黑白黄）保持不变，方便视力不好的观众；`/yt` 保持原样。
 
 控制台工具栏由 `app/static/er/panel-layout.js` 重排：最前面是 EASTERN REALM 字标、麦克风、打开大屏与清空屏幕、翻译语言、关键词；会话密钥、识别引擎、演讲语言、术语与纠错、翻译风格、协作者收进“更多设置”（展开状态记在浏览器里）。只移动现有元素，原版功能不变。
 

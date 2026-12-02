@@ -22,6 +22,25 @@ ER_PANEL_COLORS = {
     # Header logo tile.
     '#326fbd': '#8a713f', '#dceaff': '#f6f1e6',
 }
+
+# Audience page rt.html: --rt-* tokens of the light and dark themes, plus the slate
+# and cool grays written into its rules, mapped to paper/ink and dark gold.
+ER_RT_COLORS = {
+    # light theme
+    '#f5f7fa': '#f8f6f1', '#edf1f6': '#efebe2', '#d9e0e9': '#e2dccb', '#c3ceda': '#cfc7b3',
+    '#18212d': '#262420', '#627084': '#6a6254', '#2c65ad': '#8a713f', '#e2edf9': '#f0e9db',
+    # dark theme
+    '#0d141e': '#141310', '#141e2a': '#1b1a17', '#1a2634': '#23211c', '#293748': '#36322a',
+    '#3a4b60': '#4a4538', '#edf3fa': '#f1ece1', '#93a1b4': '#a49d8e', '#78a9ed': '#c4a76f',
+    '#203b5d': '#3a3122',
+    # slate / blue / cool gray used in rules
+    '#0f172a': '#1b1a17', '#1e293b': '#2c2922', '#334155': '#4a4538', '#475569': '#6a6254',
+    '#94a3b8': '#a49d8e', '#e2e8f0': '#e2dccb', '#f4f8fd': '#faf8f3', '#dbeafe': '#f0e9db',
+    '#93c5fd': '#d4bd86', '#60a5fa': '#c4a76f', '#3b82f6': '#9c8354', '#1d4ed8': '#735d33',
+    '#1e3a5f': '#3a3122', '#326fbd': '#8a713f', '#111827': '#1b1a17', '#374151': '#4a4538',
+    '#6b7280': '#8c8375', '#d1d5db': '#cfc7b3', '#e5e7eb': '#e2dccb', '#f3f4f6': '#efebe2',
+    '#f9fafb': '#f8f6f1',
+}
 CATALOG = ROOT / 'app/locales/er-zh-CN.json'
 OUT = ROOT / 'app/sites/er'
 
@@ -83,7 +102,12 @@ def main():
             source = source.replace('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
                 '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
                 '  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500&display=swap" rel="stylesheet">', 1)
-        if str(rel) in ('rt.html', 'yt.html'):
+        if str(rel) == 'rt.html':
+            # Audience page: brand palette for the light and dark themes. The
+            # high-contrast theme (black, white, yellow) is left alone for legibility.
+            for cold, warm in ER_RT_COLORS.items():
+                source = re.sub(re.escape(cold) + r'(?![0-9a-fA-F])', warm, source, flags=re.I)
+        if str(rel) == 'yt.html':
             anchor = '{% extends "base.html" %}'
             assert source.count(anchor) == 1, f'{rel}: extends not found'
             source = source.replace(anchor, anchor + '\n{% block er_theme %}{% endblock %}')
