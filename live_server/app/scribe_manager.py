@@ -31,6 +31,7 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
 from datetime import datetime, timezone
 from .config import REALTIME_SETTINGS, SCRIBE_SETTINGS
 from .logger_config import setup_logger, log_exception
+from . import er_lang_split
 from .text_script import (approx_word_count, clean_transcript, dominant_script,
                           ends_sentence, normalize_source_script, to_taiwan_traditional)
 
@@ -894,6 +895,14 @@ class ScribeSessionManager:
 
             if partial and self._cap_wait and self._cut_at_new_clause_end(transcript, now):
                 return
+
+            # ER: cut where the speech switches language (app/er_lang_split.py).
+            if er_lang_split.ENABLED:
+                if partial:
+                    if er_lang_split.cut_partial(self, transcript, now):
+                        return
+                else:
+                    transcript = er_lang_split.split_final(self, transcript, now)
 
             combined_text = _join_text(self.pending_commit_text, transcript)
             # Judged on the buffered pending text plus this one, so it asks whether the

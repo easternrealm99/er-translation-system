@@ -14,6 +14,8 @@ services:
       PARTIAL_PARK_MAX_SECS: "0.5"
       # 大屏：每次临时识别先推原文，译文随后到（app/er_stage.py SOURCE_FIRST）。
       ER_SOURCE_FIRST: "true"
+      # 换语言时断句：快速换人接话时各语言各成一句（app/er_lang_split.py）。
+      ER_SPLIT_ON_LANGUAGE: "true"
       # 自动识别时提示工作语言；手动选择单一语言时仍以手动设置为准。
       GEMINI_AUTO_LANGUAGE_CODES: cmn-Hans-CN,ja-JP,en-US
       # 一段话说满 10 秒后，在下一个分句处定稿（无标点时 15 秒硬切），
