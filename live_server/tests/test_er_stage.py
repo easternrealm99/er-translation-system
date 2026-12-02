@@ -36,6 +36,11 @@ class StagePageTest(unittest.IsolatedAsyncioTestCase):
         for tag in ("<button", "<select", "<input"):
             self.assertNotIn(tag, html)
 
+    async def test_panel_has_one_click_stage_link(self):
+        panel = (Path(__file__).resolve().parent.parent / "app" / "sites" / "er" / "panel.html").read_text()
+        self.assertEqual(panel.count('href="/stage/{{ sid }}" target="_blank"'), 1)
+        self.assertIn("打开大屏", panel)
+
     async def test_bad_session_id_is_rejected(self):
         with self.assertRaises(HTTPException):
             await er_stage.stage_page(_request("/stage/x"), '"><script>')

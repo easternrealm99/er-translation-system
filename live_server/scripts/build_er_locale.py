@@ -64,6 +64,16 @@ def main():
             source=source.replace('</head>', '<style>#mic-label, #tab-label { white-space: nowrap; font-size: 11px; }</style>\n<script src="/static/er/messages.js"></script>\n</head>')
         if str(rel)=='panel.html':
             source=source.replace('/static/js/realtime.js','/static/er/realtime.js')
+            # ER: one click opens this session's venue stage screen (/stage/{sid}).
+            stage_link = ('<a id="er-stage-link" href="/stage/{{ sid }}" target="_blank" rel="noopener"\n'
+                          '            class="panel-add-btn inline-flex min-w-24 items-center justify-center gap-1.5"\n'
+                          '            title="在新窗口打开会场大屏，拖到外接屏后双击全屏">\n'
+                          '            <iconify-icon icon="ph:monitor-play" width="14" height="14"></iconify-icon>\n'
+                          '            <span>打开大屏</span>\n'
+                          '          </a>\n          ')
+            anchor = '<button id="viewer-clear-btn"'
+            assert source.count(anchor) == 1, 'panel.html: viewer-clear-btn anchor not found'
+            source = source.replace(anchor, stage_link + anchor)
             source=source.replace("if (!code) return ''\n    return CJK_SOURCE_LANG", "if (!code) return ''\n    if (/^(zh|zho|cmn)-(?:hans(?:-|$)|(?:cn|sg)$)/i.test(code)) return 'zh-Hans'\n    return CJK_SOURCE_LANG")
         dest=OUT/rel
         dest.parent.mkdir(parents=True,exist_ok=True)
