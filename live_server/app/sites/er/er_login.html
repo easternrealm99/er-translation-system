@@ -1,27 +1,52 @@
 {#
   ER翻译系统：固定口令登录（app/er_login.py）。基于 g0v/OpenTransLive，GNU AGPL v3.0。
-  样式沿用上游 login.html。
+  版式沿用 Eastern Realm 品牌：宣纸底、双细线框、暗金字标。
 -#}
 {% extends "base.html" %}
 {% block title %}ER翻译系统 - 登录{% endblock %}
 
-{% block content %}
-<div class="min-h-screen bg-gray-900 flex items-center justify-center px-4">
-  <div class="w-full max-w-sm">
-    <div class="mb-8 text-center">
-      <h1 class="text-2xl font-bold text-gray-100 tracking-tight">ER翻译系统</h1>
-      <p class="mt-1 text-sm text-gray-500">输入口令进入</p>
-    </div>
+{% block head %}
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body { background: #ece8dd; }
+  .er-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .er-sheet { width: 100%; max-width: 380px; background: #f8f6f1; padding: 9px; }
+  .er-frame { border: 1px solid #cfc7b3; padding: 4px; }
+  .er-frame2 { border: 1px solid #e2dccb; padding: 44px 36px 36px; text-align: center; }
+  .er-serif { font-family: "Noto Serif SC", "Songti SC", serif; }
+  .er-brand { font-size: 12px; letter-spacing: 0.46em; color: #9c8354; margin-right: -0.46em; }
+  .er-rule { width: 30px; border-top: 1px solid #b49a63; margin: 16px auto 18px; }
+  .er-title { font-size: 21px; font-weight: 500; letter-spacing: 0.32em; color: #262420; margin-right: -0.32em; }
+  .er-sub { font-size: 11px; letter-spacing: 0.2em; color: #a49d8e; font-style: italic; margin: 8px 0 34px; }
+  .er-label { display: block; text-align: left; font-size: 12px; letter-spacing: 0.24em; color: #8a713f; margin-bottom: 4px; }
+  .er-input { width: 100%; background: transparent; border: 0; border-bottom: 1px solid #b49a63; padding: 8px 2px; font-size: 16px; color: #262420; outline: none; letter-spacing: 0.2em; }
+  .er-input:focus { border-bottom-color: #8a713f; box-shadow: 0 1px 0 #8a713f; }
+  .er-error { text-align: left; font-size: 12px; color: #9a3b2b; margin-top: 8px; min-height: 18px; }
+  .er-btn { width: 100%; margin-top: 18px; background: #262420; color: #f8f6f1; border: 0; padding: 12px 0; font-size: 14px; letter-spacing: 0.6em; cursor: pointer; transition: background 200ms; }
+  .er-btn:hover { background: #3a362f; }
+  .er-btn:disabled { background: #6f685c; cursor: wait; }
+  .er-btn:focus-visible { outline: 2px solid #b49a63; outline-offset: 2px; }
+</style>
+{% endblock %}
 
-    <form id="password-form" class="auth-card">
-      <label class="text-sm font-semibold text-gray-300" for="password-input">口令</label>
-      <input id="password-input" type="password" autocomplete="current-password" autofocus required
-        class="auth-input placeholder-gray-600" />
-      <div id="password-error" class="hidden text-xs text-red-400" aria-live="polite"></div>
-      <button id="password-btn" type="submit" class="auth-btn">进入</button>
-    </form>
+{% block content %}
+<main class="er-login">
+  <div class="er-sheet">
+    <div class="er-frame"><div class="er-frame2">
+      <div class="er-serif er-brand">EASTERN REALM</div>
+      <div class="er-rule"></div>
+      <h1 class="er-serif er-title">实时翻译字幕</h1>
+      <p class="er-serif er-sub">Live captions · 中 · 日 · EN</p>
+
+      <form id="password-form" novalidate>
+        <label class="er-serif er-label" for="password-input">口令</label>
+        <input id="password-input" class="er-input" type="password" autocomplete="current-password" autofocus required />
+        <div id="password-error" class="er-error" aria-live="polite"></div>
+        <button id="password-btn" type="submit" class="er-serif er-btn">进入</button>
+      </form>
+    </div></div>
   </div>
-</div>
+</main>
 {% endblock %}
 
 {% block scripts %}
@@ -32,15 +57,13 @@
   const errorEl = document.getElementById('password-error')
   const nextPath = {{ next_path | tojson }}
 
-  function showError(msg) {
-    errorEl.textContent = msg
-    errorEl.classList.remove('hidden')
-  }
+  function showError(msg) { errorEl.textContent = msg }
+  input.addEventListener('input', () => showError(''))
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
-    errorEl.classList.add('hidden')
-    if (!input.value) { showError('请输入口令。'); return }
+    showError('')
+    if (!input.value) { showError('请输入口令。'); input.focus(); return }
     btn.disabled = true
     try {
       const res = await fetch('/auth/er-password', {
