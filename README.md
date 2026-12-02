@@ -120,6 +120,14 @@ docker restart opentranslive-app
 
 上游测试 `test_gemini_commits_reason_more_than_partials` 检查原版示例中“定稿与临时用同一模型”，在 ER 的 models.toml 下会如预期失败；验证上游行为时请暂时移开生成的 models.toml。
 
+## 品牌界面
+
+操作页面（控制台、我的场次、管理页）沿用 Eastern Realm 品牌：暖墨色底、暗金强调、宋体字标。做法是在 `app/sites/er/er_theme.css` 把 Tailwind 的灰、蓝、靛蓝色板整体换成暖墨与暗金，页面类名不用改；控制台模板里写死的冷色值由 `scripts/build_er_locale.py` 的 `ER_PANEL_COLORS` 替换。观众页 `/rt` 与 `/yt` 保持原样。
+
+控制台工具栏由 `app/static/er/panel-layout.js` 重排：最前面是 EASTERN REALM 字标、麦克风、打开大屏与清空屏幕、翻译语言、关键词；会话密钥、识别引擎、演讲语言、术语与纠错、翻译风格、协作者收进“更多设置”（展开状态记在浏览器里）。只移动现有元素，原版功能不变。
+
+登录页 `app/sites/er/er_login.html` 与大屏 `app/static/er/stage.css` 各自维护品牌样式。
+
 ## 中文界面维护
 
 `app/sites/er/` 使用底座的模板覆盖机制，原始 `app/templates/` 不变。

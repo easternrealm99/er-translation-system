@@ -9,6 +9,19 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Slate blues hard-coded in upstream panel.html, mapped to Eastern Realm warm ink
+# (dark → light). Tailwind's gray/blue palette is remapped in sites/er/er_theme.css.
+ER_PANEL_COLORS = {
+    '#111925': '#12110e', '#111a27': '#12110e', '#182230': '#1b1a17', '#1d2938': '#201e1a',
+    '#202b3a': '#23211c', '#273548': '#2c2922', '#293749': '#34302a', '#2a3646': '#36322a',
+    '#3b4a5d': '#4a4538', '#52647a': '#6a6254', '#7f8ea3': '#8c8375', '#8d9aae': '#a49d8e',
+    '#9eacbf': '#b3ab9a', '#aebed2': '#c2b9a6', '#b5c0ce': '#c9c0ad', '#bdc9d7': '#d0c8b6',
+    '#c6d1df': '#d6cfbf', '#d7e1ed': '#e2dccd', '#edf3fa': '#f3efe6', '#1f2937': '#23211c',
+    '#4b5563': '#4a4538', '#6b7280': '#8c8375',
+    # Header logo tile.
+    '#326fbd': '#8a713f', '#dceaff': '#f6f1e6',
+}
 CATALOG = ROOT / 'app/locales/er-zh-CN.json'
 OUT = ROOT / 'app/sites/er'
 
@@ -62,6 +75,18 @@ def main():
             source=source.replace('<html lang="en">','<html lang="zh-CN">')
             source=source.replace('"Noto Sans", sans-serif','"Noto Sans SC", "Noto Sans", sans-serif')
             source=source.replace('</head>', '<style>#mic-label, #tab-label { white-space: nowrap; font-size: 11px; }</style>\n<script src="/static/er/messages.js"></script>\n</head>')
+            # ER brand palette for operator pages (sites/er/er_theme.css); rt/yt override
+            # the block to keep the audience pages as they are.
+            anchor = '{% include "assets/style.css" %}'
+            assert source.count(anchor) == 1, 'base.html: style include not found'
+            source = source.replace(anchor, anchor + '\n    {% block er_theme %}{% include "er_theme.css" %}{% endblock %}')
+            source = source.replace('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+                '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+                '  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500&display=swap" rel="stylesheet">', 1)
+        if str(rel) in ('rt.html', 'yt.html'):
+            anchor = '{% extends "base.html" %}'
+            assert source.count(anchor) == 1, f'{rel}: extends not found'
+            source = source.replace(anchor, anchor + '\n{% block er_theme %}{% endblock %}')
         if str(rel)=='panel.html':
             source=source.replace('/static/js/realtime.js','/static/er/realtime.js')
             # ER: one click opens this session's venue stage screen (/stage/{sid}).
@@ -74,6 +99,13 @@ def main():
             anchor = '<button id="viewer-clear-btn"'
             assert source.count(anchor) == 1, 'panel.html: viewer-clear-btn anchor not found'
             source = source.replace(anchor, stage_link + anchor)
+            # ER: front-row the on-site actions, fold the rest into “更多设置”.
+            anchor = '<div class="md:hidden flex items-stretch">'
+            assert source.count(anchor) == 1, 'panel.html: toolbar end not found'
+            source = source.replace(anchor, '<script src="/static/er/panel-layout.js?v={{ timestamp }}"></script>\n    ' + anchor)
+            # Cool slate colours written into the template → the brand's warm ink.
+            for cold, warm in ER_PANEL_COLORS.items():
+                source = re.sub(re.escape(cold), warm, source, flags=re.I)
             source=source.replace("if (!code) return ''\n    return CJK_SOURCE_LANG", "if (!code) return ''\n    if (/^(zh|zho|cmn)-(?:hans(?:-|$)|(?:cn|sg)$)/i.test(code)) return 'zh-Hans'\n    return CJK_SOURCE_LANG")
         dest=OUT/rel
         dest.parent.mkdir(parents=True,exist_ok=True)

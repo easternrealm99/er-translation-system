@@ -1,0 +1,96 @@
+/*
+ * ER翻译系统：操作页面（控制台、我的场次等）的 Eastern Realm 品牌配色。
+ * 基于 g0v/OpenTransLive，GNU AGPL v3.0。
+ *
+ * 由 scripts/build_er_locale.py 在 base.html 的 Tailwind 样式里引入（block er_theme），
+ * 观众页 rt.html 与 yt.html 覆盖掉这个 block，保持原样。
+ * 做法：把 Tailwind 的灰、蓝、靛蓝色板整体换成暖墨色与暗金色，页面类名不用改；
+ * 控制台里写死的冷色值由生成脚本另行替换（ER_PANEL_COLORS）。
+ */
+@theme {
+  /* 灰 → 暖墨与宣纸 */
+  --color-gray-50: #f8f6f1;
+  --color-gray-100: #efebe2;
+  --color-gray-200: #e2dccb;
+  --color-gray-300: #cfc7b3;
+  --color-gray-400: #a49d8e;
+  --color-gray-500: #8c8375;
+  --color-gray-600: #6a6254;
+  --color-gray-700: #4a4538;
+  --color-gray-800: #2c2922;
+  --color-gray-900: #1b1a17;
+  --color-gray-950: #12110e;
+
+  /* 蓝、靛蓝（强调色）→ 暗金；500 以上加深，白字仍清楚 */
+  --color-blue-50: #f6f1e6;
+  --color-blue-100: #f0e9db;
+  --color-blue-200: #e2d3ae;
+  --color-blue-300: #d4bd86;
+  --color-blue-400: #c4a76f;
+  --color-blue-500: #9c8354;
+  --color-blue-600: #8a713f;
+  --color-blue-700: #735d33;
+  --color-blue-800: #5c4a28;
+  --color-blue-900: #44371e;
+  --color-blue-950: #2e2514;
+  --color-indigo-50: #f6f1e6;
+  --color-indigo-100: #f0e9db;
+  --color-indigo-200: #e2d3ae;
+  --color-indigo-300: #d4bd86;
+  --color-indigo-400: #c4a76f;
+  --color-indigo-500: #9c8354;
+  --color-indigo-600: #8a713f;
+  --color-indigo-700: #735d33;
+  --color-indigo-800: #5c4a28;
+  --color-indigo-900: #44371e;
+  --color-indigo-950: #2e2514;
+
+  --font-serif: "Noto Serif SC", "Songti SC", "Hiragino Mincho ProN", serif;
+}
+
+/* 品牌字标（控制台顶部、我的场次） */
+.er-wordmark {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  letter-spacing: 0.42em;
+  color: #9c8354;
+  white-space: nowrap;
+}
+
+/* 区块标签改用暗金宋体，不再全大写粗体 */
+.toolbar-label {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: #9c8354;
+  text-transform: none;
+}
+
+/* 控制台：“更多设置”折叠区（app/static/er/panel-layout.js） */
+.er-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #a49d8e;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.er-more-toggle:hover { color: #e2dccb; background: #2c2922; }
+.er-more-toggle[aria-expanded="true"] { color: #d4bd86; }
+.er-more {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #36322a;
+}
+.er-more[hidden] { display: none; }
+.er-primary-link {
+  border: 1px solid #9c8354 !important;
+  color: #d9c79f !important;
+  background: transparent !important;
+}
+.er-primary-link:hover { background: #2c2922 !important; color: #f0e9db !important; }
