@@ -630,6 +630,9 @@ class ScribeSessionManager:
         """Cancel the pending short-commit flush task, if any is scheduled."""
         if self._commit_timeout_task and not self._commit_timeout_task.done():
             self._commit_timeout_task.cancel()
+        # ER: forget it, so a short commit buffered right after a flush (e.g. on a script
+        # boundary) schedules its own timeout instead of seeing this one as still running.
+        self._commit_timeout_task = None
 
     async def send_audio_loop(self):
         try:
