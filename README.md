@@ -22,7 +22,7 @@ cd live_server
 
 ### 口令登录
 
-内部使用不走邮箱验证码。在 `app/secret/config.toml` 加一段（这个文件不提交到仓库，每台电脑各自填写）：
+内部使用不走邮箱验证码。设置或修改口令：在 `live_server/` 执行 `python3 scripts/er_set_password.py`，按提示输入两次（不显示），再 `docker restart opentranslive-app`。脚本会在 `app/secret/config.toml`（不提交到仓库，每台电脑各自设置）里写入或替换这一段：
 
 ```toml
 [er_login]
