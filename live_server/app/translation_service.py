@@ -15,6 +15,7 @@ from .socket_schema import is_finite_number
 from .text_script import approx_word_count, normalize_source_script, to_simplified, to_taiwan_traditional
 from .translators import get_translator
 from .scribe_manager import elevenlabs_language
+from .er_source_lang import is_same_language
 
 logger = setup_logger(__name__)
 
@@ -836,7 +837,8 @@ async def translate_line(
     mentioned = ", ".join(kw for kw in keywords if kw.lower() in src_lower)
     try:
         async with asyncio.timeout_at(deadline):
-            out = await translator.translate(
+            # ER: a line already in the target language is not sent to the model.
+            out = src_text if is_same_language(src_text, language) else await translator.translate(
                 text=src_text,
                 language=language,
                 context=context,

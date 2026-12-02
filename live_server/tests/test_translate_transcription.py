@@ -101,7 +101,8 @@ class TranslateTranscriptionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.translator.translate.call_count, 2)
 
     async def test_ranked_keywords_reach_prompts_and_translator_gets_mentioned_ones(self) -> None:
-        self.languages = ["en-US"]
+        # ER: not en-US, since an English line is no longer sent to be translated into English.
+        self.languages = ["de-DE"]
         self.keywords = (
             {"OpenTransLive": 5, "Sean Gau": 3, "caption": 2},
             ["OpenTransLive", "Sean Gau"],
