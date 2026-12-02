@@ -1791,6 +1791,15 @@ def _safe_next_path(value: str | None) -> str | None:
     return value
 
 
+# ER: shared-password login for internal use (app/er_login.py); declared before
+# the upstream /login so it takes precedence.
+from . import er_login
+er_login.register_login_routes(
+    app,
+    login_dependencies=[Depends(RateLimiter(times=10, minutes=1, identifier=_otp_network_identifier))],
+)
+
+
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     next_path = _safe_next_path(request.query_params.get("next"))

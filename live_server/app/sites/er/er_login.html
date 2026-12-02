@@ -1,0 +1,67 @@
+{#
+  ER翻译系统：固定口令登录（app/er_login.py）。基于 g0v/OpenTransLive，GNU AGPL v3.0。
+  样式沿用上游 login.html。
+-#}
+{% extends "base.html" %}
+{% block title %}ER翻译系统 - 登录{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-900 flex items-center justify-center px-4">
+  <div class="w-full max-w-sm">
+    <div class="mb-8 text-center">
+      <h1 class="text-2xl font-bold text-gray-100 tracking-tight">ER翻译系统</h1>
+      <p class="mt-1 text-sm text-gray-500">输入口令进入</p>
+    </div>
+
+    <form id="password-form" class="auth-card">
+      <label class="text-sm font-semibold text-gray-300" for="password-input">口令</label>
+      <input id="password-input" type="password" autocomplete="current-password" autofocus required
+        class="auth-input placeholder-gray-600" />
+      <div id="password-error" class="hidden text-xs text-red-400" aria-live="polite"></div>
+      <button id="password-btn" type="submit" class="auth-btn">进入</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const form = document.getElementById('password-form')
+  const input = document.getElementById('password-input')
+  const btn = document.getElementById('password-btn')
+  const errorEl = document.getElementById('password-error')
+  const nextPath = {{ next_path | tojson }}
+
+  function showError(msg) {
+    errorEl.textContent = msg
+    errorEl.classList.remove('hidden')
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    errorEl.classList.add('hidden')
+    if (!input.value) { showError('请输入口令。'); return }
+    btn.disabled = true
+    try {
+      const res = await fetch('/auth/er-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: input.value, next: nextPath }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        window.location.href = data.redirect || '/user-dashboard'
+        return
+      }
+      if (res.status === 429) showError('尝试次数太多，请一分钟后再试。')
+      else if (res.status === 401) showError('口令不对，请重新输入。')
+      else showError('登录失败，请稍后再试。')
+      input.select()
+    } catch (err) {
+      showError('连不上服务器，请检查系统是否在运行。')
+    } finally {
+      btn.disabled = false
+    }
+  })
+</script>
+{% endblock %}
