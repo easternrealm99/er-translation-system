@@ -1134,6 +1134,7 @@ async def _session_sse_stream(
     last_event_id: float | None,
     send_display_dictionary: bool = False,
     send_segment_snapshot: bool = False,
+    send_source_partial: bool = False,
 ) -> AsyncIterator[str]:
     channel = _transcription_room_channel(sid)
     pubsub = redis_client.pubsub()
@@ -1222,6 +1223,12 @@ async def _session_sse_stream(
                 chunk = _format_sse({"start_time": payload.get("start_time")}, event="segment_deleted")
             elif sse_event == "viewer_clear":
                 chunk = _format_sse({}, event="viewer_clear")
+            elif sse_event == "source_partial":
+                # ER: opt-in (source=1); /rt viewers never see untranslated partials.
+                if not send_source_partial:
+                    continue
+                payload.pop("__sse_event", None)
+                chunk = _format_sse(payload, event="source_partial")
             else:
                 event_id_raw = payload.get("start_time")
                 if (
@@ -3984,6 +3991,7 @@ async def session_stream(request: Request, sid: str):
             last_event_id,
             send_display_dictionary=request.query_params.get("dict") == "1",
             send_segment_snapshot=request.query_params.get("snapshot") == "1",
+            send_source_partial=request.query_params.get("source") == "1",
         ),
         media_type="text/event-stream",
         headers={
@@ -4059,8 +4067,8 @@ async def rt(request: Request, id: str):
     )
 
 # ER: venue three-language stage screen /stage/{sid} (app/er_stage.py).
-from .er_stage import register_stage_routes
-register_stage_routes(app, [Depends(RateLimiter(times=100, seconds=10, identifier=_identifier))])
+from . import er_stage
+er_stage.register_stage_routes(app, [Depends(RateLimiter(times=100, seconds=10, identifier=_identifier))])
 
 @app.get("/panel/{sid}", response_class=HTMLResponse, dependencies=[Depends(RateLimiter(times=100, seconds=10, identifier=_identifier))])
 async def panel(request: Request, sid: str):
@@ -4586,6 +4594,9 @@ async def _process_transcription_update(session_id, sync_data):
         await sio.emit('transcription_update', p, room=session_id)
         if not (p.get("partial") is True and p.get("flow_only")):
             await _publish_transcription_update(session_id, p)
+        elif er_stage.SOURCE_FIRST:
+            # ER: source-only text, streamed only to clients that ask (stage screen).
+            await _publish_transcription_update(session_id, {**p, "__sse_event": "source_partial"})
 
     async def _emit_partial(p):
         # Mark before awaiting I/O so concurrent updates observe the open window.

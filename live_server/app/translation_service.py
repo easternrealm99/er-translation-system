@@ -16,6 +16,7 @@ from .text_script import approx_word_count, normalize_source_script, to_simplifi
 from .translators import get_translator
 from .scribe_manager import elevenlabs_language
 from .er_source_lang import is_same_language
+from . import er_stage
 
 logger = setup_logger(__name__)
 
@@ -1204,7 +1205,9 @@ class TranslationQueueManager:
         if decision == GATE_DROP:
             return
 
-        if decision == GATE_FLOW_ONLY:
+        # ER: a partial headed for translation also goes out at once as source-only
+        # text, so the speaker's words reach the screen without waiting for the model.
+        if decision == GATE_FLOW_ONLY or (er_stage.SOURCE_FIRST and sync_data.get("partial") is True):
             flow_data = {**sync_data, "flow_only": True}
             item = (session_id, flow_data)
             if self.flow_task and not self.flow_task.done():
@@ -1214,7 +1217,8 @@ class TranslationQueueManager:
                 self.flow_task = asyncio.create_task(
                     self._process_flow(*item), name=f"translation-flow-{session_id}"
                 )
-            return
+            if decision == GATE_FLOW_ONLY:
+                return
 
         item = (session_id, sync_data, redis_client)
         if sync_data.get("partial") is True:

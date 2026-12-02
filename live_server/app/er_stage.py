@@ -6,6 +6,10 @@ SSE 的 segment_snapshot 提供，所以这里不读 Redis 或 MongoDB。
 
 每种语言固定一块，跟随控制台勾选的翻译语言；每句的语言由页面自动判断
 （static/er/stage-lang.js），不需要操作员切换。
+
+SOURCE_FIRST（环境变量 ER_SOURCE_FIRST，compose.er.yaml 打开）：每次临时识别结果
+先以“只有原文”的形式立即推送，译文随后到；这类推送在 SSE 里是 source_partial
+事件，只发给带 source=1 的连接（大屏），观众页 /rt 不受影响。默认关闭，与上游一致。
 """
 import os
 from pathlib import Path
@@ -13,6 +17,8 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+
+SOURCE_FIRST = os.environ.get("ER_SOURCE_FIRST", "").strip().lower() in ("1", "true", "yes", "on")
 
 _APP_DIR = Path(__file__).resolve().parent
 _TEMPLATE_DIR = _APP_DIR / "sites" / "er"

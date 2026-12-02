@@ -111,7 +111,9 @@
   }
 
   function sourceOf(seg) {
-    return (seg && ((seg.result && seg.result.corrected) || seg.text)) || '';
+    const src = (seg && ((seg.result && seg.result.corrected) || seg.text)) || '';
+    // 说话中：先到的原文（source_partial）可能比稍后到的译文所对应的原文更长，取长的，不倒退
+    return seg && seg.liveText && seg.liveText.length > src.length ? seg.liveText : src;
   }
 
   const langCache = new Map();
@@ -223,6 +225,10 @@
     if (data.partial) {
       // 下一句的临时结果已到，上一句的定稿还在翻译：先把上一句留在屏上
       if (partial && partial.start_time !== data.start_time) upsert(partial, true);
+      if (partial && partial.start_time === data.start_time && !data.flow_only) {
+        const live = partial.flow_only ? partial.text : partial.liveText;
+        if (live) data = Object.assign({}, data, { liveText: live });
+      }
       partial = data;
     } else {
       upsert(data, false);
@@ -231,8 +237,16 @@
     render();
   }
 
+  // 只有原文的临时结果（后端 ER_SOURCE_FIRST）：说话人的原文立刻上屏，译文随后到
+  function onSourcePartial(data) {
+    if (!data || typeof data.start_time !== 'number') return;
+    if (segments.some(s => !s.provisional && s.start_time >= data.start_time)) return;
+    onTranscription(Object.assign({}, data, { partial: true, flow_only: true }));
+  }
+
   const handlers = {
     transcription_update: onTranscription,
+    source_partial: onSourcePartial,
     viewer_clear() { segments = []; partial = null; render(); },
     segment_snapshot(data) {
       if (!Array.isArray(data && data.segments)) return;
@@ -289,6 +303,7 @@
     // 每次连接都要快照和显示字典：大屏可能开了很久、中途断过，以服务器当前状态为准
     url.searchParams.set('snapshot', '1');
     url.searchParams.set('dict', '1');
+    url.searchParams.set('source', '1');
     stream = new EventSource(url.toString());
     touch();
     stream.onopen = () => { attempts = 0; setOffline(false); touch(); };
