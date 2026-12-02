@@ -31,7 +31,7 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
 from datetime import datetime, timezone
 from .config import REALTIME_SETTINGS, SCRIBE_SETTINGS
 from .logger_config import setup_logger, log_exception
-from . import er_lang_split
+from . import er_lang_split, er_segment
 from .text_script import (approx_word_count, clean_transcript, dominant_script,
                           ends_sentence, normalize_source_script, to_taiwan_traditional)
 
@@ -911,7 +911,9 @@ class ScribeSessionManager:
             # Judged on the buffered pending text plus this one, so it asks whether the
             # whole candidate segment says enough to stand alone.
             emit_partial = partial or (not forced and (
-                closes_forced_turn or approx_word_count(combined_text) < _MIN_COMMIT_WORDS))
+                closes_forced_turn or approx_word_count(combined_text) < _MIN_COMMIT_WORDS
+                # ER: an unfinished sentence waits for the rest (app/er_segment.py).
+                or er_segment.hold_unfinished(sentence_end)))
 
             if emit_partial:
                 transcription = self._build_transcription(combined_text, True, now)
