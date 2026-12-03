@@ -6,6 +6,12 @@
 当前已完成原版部署、Gemini 接入、中文录音测试及操作界面中文化。
 三语大屏、一键语言轮转、专用语言库和两小时彩排按任务书分阶段推进。
 
+## 在笔记本上安装（macOS）
+
+带出去用的笔记本（M 系列芯片 Mac）按 [笔记本安装说明.md](笔记本安装说明.md) 操作：装好 Rosetta、命令行工具和 Docker Desktop，从 GitHub 下载后双击 `安装.command`，按提示粘贴 Gemini 密钥、设定口令即可。之后用 `启动.command` / `停止.command`，主力 Mac 推送新版本后双击 `更新.command` 同步。
+
+这些脚本共用 `live_server/scripts/er_mac_common.sh`；`er_setup_config.py` 从示例配置生成 `config.toml`（密钥、口令只写在本机，`SECRET_KEY` 每台随机生成），只用 macOS 自带的 Python 3.9；`models.toml` 在后端镜像里生成。
+
 ## 本机启动
 
 沿用 `live_server/README.md` 配置 `app/secret/config.toml`，密钥不能提交。
